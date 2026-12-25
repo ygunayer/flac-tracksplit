@@ -25,9 +25,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The musl builds are static, so they work on any Linux distribution.
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          # Static (musl) builds can't open windows. Building on an older
+          # system makes these work on all distributions that are as new.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
           - { os: macos-latest, target: aarch64-apple-darwin }
           - { os: macos-15-intel, target: x86_64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
@@ -88,6 +89,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The links in the README have to match the files.
+          for file in dist/*; do
+            grep -qF "/releases/latest/download/$(basename "$file"))" README.md
+          done
           (cd dist && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
           # The release notes are this version's section of the changelog:
           awk -v version="[${GITHUB_REF_NAME#v}]" '

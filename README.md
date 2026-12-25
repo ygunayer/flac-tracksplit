@@ -28,25 +28,23 @@ The binaries carry no code signature, so Windows and macOS may warn about them. 
 To build from source instead, install [Rust](https://rustup.rs/) and run:
 
 ```sh
-cargo install --git https://github.com/ygunayer/flac-tracksplit flac-tracksplit-cli
+cargo install --git https://github.com/ygunayer/flac-tracksplit flac-tracksplit-app
 ```
 
 The `flac-tracksplit` crate on crates.io contains the original version, without this fork's changes.
 
 ## Desktop app
 
-The releases do not include the desktop app yet. To build it from source, run:
+The desktop app will arrive with the next release. Until then, build from source.
 
-```sh
-cargo install --git https://github.com/ygunayer/flac-tracksplit flac-tracksplit-app
-```
+Run `flac-tracksplit` without arguments to open the app:
 
-1. Run `flac-tracksplit-app`, and drop a FLAC file on its window. Without an embedded CUE sheet, the app looks for `album.cue` or `album.flac.cue` next to `album.flac`. To use another CUE sheet, drop that too.
+1. Drop a FLAC file on the window. Without an embedded CUE sheet, the app looks for `album.cue` or `album.flac.cue` next to `album.flac`. To use another CUE sheet, drop that too.
 2. Check the tracks. If the titles look wrong, choose another language for the CUE sheet.
 3. Choose where to save the tracks. The folder name accepts the same [placeholders](#output-paths) as `--output-dir`.
 4. Press **Split**.
 
-## Usage
+## Command line
 
 ```sh
 flac-tracksplit [OPTIONS] [FLAC FILES]...

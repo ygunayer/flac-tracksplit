@@ -4,15 +4,18 @@
 
 ## [Unreleased] - ReleaseDate
 
-* Added a desktop app, `flac-tracksplit-app`. The downloads don't include
-  it yet, but it can be built from source.
-
+* Added a desktop app. Running `flac-tracksplit` without any arguments now
+  opens a window, and with arguments it's still a command line program.
+* Apostrophes in tags are no longer replaced by `_` in the names of
+  directories and files.
+* The Linux downloads now need glibc 2.35 or newer (e.g. Ubuntu 22.04 or
+  Debian 12), because static programs can't open windows.
 * The library can now split FLAC data that isn't in a file, and list the
   tracks without writing them, using the new `Disc` type. It replaces
   `Track::write_to_file`. `Track`'s pictures are now in an `Arc`.
-* The command line program now has its own project, `flac-tracksplit-cli`.
-  The program is still called `flac-tracksplit`. To build it from source,
-  use `cargo install` with the name of the project, as described in the README.
+* The program now has its own project, `flac-tracksplit-app`, separate from
+  the library. To build it from source, use `cargo install` with the name of
+  the project, as described in the README.
 
 ## [[0.3.0](https://github.com/ygunayer/flac-tracksplit/releases/tag/v0.3.0)] - 2026-12-25
 

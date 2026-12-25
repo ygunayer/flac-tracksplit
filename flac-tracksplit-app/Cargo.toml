@@ -1,6 +1,7 @@
 [package]
 name = "flac-tracksplit-app"
-description = "Unofficial fork: App to split FLAC+CUE (embedded or external) into multiple tracks"
+# This is shown in the help text.
+description = "Unofficial fork: Split FLAC+CUE (embedded or external) into multiple tracks"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -10,20 +11,21 @@ readme.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "flac-tracksplit-app"
+name = "flac-tracksplit"
 path = "src/main.rs"
-# The library part's documentation has the same name.
+# The library's documentation has the same name.
 doc = false
 
 [dependencies]
 anyhow.workspace = true
+bytesize = { version = "2.9.0", features = ["serde"] }
 chardetng = "1.0.0"
+clap = { version = "4.6.10", features = ["derive"] }
 eframe = { version = "0.38.1", default-features = false, features = [
     "accesskit",
     "clipboard",
     "default_fonts",
     "glow",
-    "links",
     # Titles can be in any language.
     "system_fonts",
     "wayland",
@@ -33,7 +35,14 @@ encoding_rs = "0.8.44"
 flac-tracksplit.workspace = true
 open = "5.4.5"
 pollster = "1.0.3"
+rayon = "1.12.0"
 rfd = "0.18.0"
+tracing.workspace = true
+tracing-indicatif = "0.3.14"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }
 
 [dev-dependencies]
 egui_kittest = "0.38.1"

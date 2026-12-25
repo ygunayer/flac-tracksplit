@@ -1,3 +1,5 @@
+//! The command line program.
+
 use std::path::PathBuf;
 
 use anyhow::{Context, ensure};
@@ -14,6 +16,7 @@ use tracing_subscriber::prelude::*;
 
 #[derive(Debug, Parser)]
 #[command(name = "flac-tracksplit", author, version, about, long_about=None)]
+#[command(after_help = "Run this without any arguments to open a window instead.")]
 struct Args {
     /// Pathnames of .flac files to split into tracks. They need embedded CUE
     /// sheets, unless --input-cue-file is given.
@@ -51,7 +54,8 @@ struct Args {
     metadata_padding: ByteSize,
 }
 
-fn main() -> anyhow::Result<()> {
+/// Split the files given as arguments.
+pub fn run() -> anyhow::Result<()> {
     // Setup logging:
     let indicatif_layer = tracing_indicatif::IndicatifLayer::new();
     let filter = EnvFilter::builder()

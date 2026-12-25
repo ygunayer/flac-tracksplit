@@ -46,6 +46,19 @@ fn external_cue_and_pattern() {
     );
 }
 
+/// Without arguments there's a window, which isn't possible without a display.
+#[cfg(target_os = "linux")]
+#[test]
+fn window_without_display() {
+    let output = Command::new(env!("CARGO_BIN_EXE_flac-tracksplit"))
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output()
+        .unwrap();
+    assert_fails(output, "Can't open a window");
+}
+
 #[test]
 fn failures() {
     let dir = test_dir("cli_failures");

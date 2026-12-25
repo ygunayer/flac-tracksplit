@@ -2,13 +2,7 @@
 resolver = "2"
 members = [
   "flac-tracksplit",
-  "flac-tracksplit-cli",
   "flac-tracksplit-app",
-]
-# What commands like `cargo build` use by default. The app takes much longer to compile.
-default-members = [
-  "flac-tracksplit",
-  "flac-tracksplit-cli",
 ]
 
 [workspace.package]

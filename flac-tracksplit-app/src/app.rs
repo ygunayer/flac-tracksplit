@@ -62,6 +62,30 @@ impl Default for App {
     }
 }
 
+/// Make text and spacing larger than egui's compact defaults.
+pub fn set_style(ctx: &egui::Context) {
+    use egui::{FontFamily::Monospace, FontId, TextStyle, vec2};
+    ctx.all_styles_mut(|style| {
+        style.text_styles = [
+            (TextStyle::Heading, FontId::proportional(26.0)),
+            (TextStyle::Body, FontId::proportional(17.0)),
+            (TextStyle::Button, FontId::proportional(17.0)),
+            (TextStyle::Small, FontId::proportional(15.0)),
+            (TextStyle::Monospace, FontId::new(16.0, Monospace)),
+        ]
+        .into();
+        style.spacing.item_spacing = vec2(12.0, 12.0);
+        style.spacing.button_padding = vec2(14.0, 7.0);
+        style.spacing.interact_size.y = 34.0;
+        style.spacing.combo_width = 200.0;
+        // The default text colors have little contrast.
+        style.visuals.widgets.noninteractive.fg_stroke.color = match style.visuals.dark_mode {
+            true => Color32::from_gray(215),
+            false => Color32::from_gray(35),
+        };
+    });
+}
+
 impl App {
     /// Use files that were dropped or chosen: a FLAC file, a CUE sheet, or both.
     pub fn open_files(&mut self, paths: &[PathBuf]) {
@@ -175,10 +199,7 @@ impl App {
         self.open_files(&dropped);
 
         let mut action = None;
-        let margin = egui::Frame::central_panel(ui.style()).inner_margin(12.0);
-        egui::Panel::bottom("about")
-            .frame(margin.inner_margin(egui::Margin::symmetric(12, 6)))
-            .show(ui, show_about);
+        let margin = egui::Frame::central_panel(ui.style()).inner_margin(20.0);
         if self.album.is_some() {
             egui::Panel::top("input")
                 .frame(margin)
@@ -202,7 +223,7 @@ impl App {
 
     fn show_empty(&self, ui: &mut Ui, action: &mut Option<Action>) {
         ui.vertical_centered(|ui| {
-            ui.add_space((ui.available_height() / 2.0 - 70.0).max(0.0));
+            ui.add_space((ui.available_height() / 2.0 - 90.0).max(0.0));
             match &self.waiting_cue {
                 None => {
                     ui.heading("Drop a FLAC file here");
@@ -213,11 +234,11 @@ impl App {
                     ui.label(format!("It will be split by {}.", display_name(&cue.path)));
                 }
             }
-            ui.add_space(12.0);
+            ui.add_space(20.0);
             if ui.button("Choose FLAC file…").clicked() {
                 *action = Some(Action::ChooseFlac);
             }
-            ui.add_space(12.0);
+            ui.add_space(20.0);
             self.show_input_error(ui);
         });
     }
@@ -275,7 +296,7 @@ impl App {
                                 }
                             });
                         set_accessible_name(ui, menu.response.id, "Its language");
-                        ui.weak("Change this if titles look wrong.");
+                        ui.label("Change this if titles look wrong.");
                     });
                 });
             }
@@ -312,12 +333,13 @@ impl App {
             line.push(duration(seconds));
         }
         ui.add(egui::Label::new(line.join("  ·  ")).truncate());
-        ui.add_space(6.0);
+        ui.add_space(10.0);
 
         let album_artist = album.detail(Placeholder::Artist);
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
                 for track in &album.tracks {
                     let value = |name| track.track.tag_value(name).map(ToString::to_string);
                     let mut title = value("TITLE").unwrap_or("Untitled".into());
@@ -369,6 +391,7 @@ impl App {
                     }
                 }
                 let edit = egui::TextEdit::singleline(&mut self.folder)
+                    .margin(egui::Margin::symmetric(10, 7))
                     .id(id)
                     .hint_text("Leave empty to not create a folder")
                     .desired_width(ui.available_width());
@@ -383,7 +406,7 @@ impl App {
 
         let can_split = match (&self.album, &self.output) {
             (Some(album), _) if !album.has_cue_sheet() => {
-                ui.weak("Splitting needs a CUE sheet, which says where the tracks start.");
+                ui.label("Splitting needs a CUE sheet, which says where the tracks start.");
                 false
             }
             (_, Err(error)) => {
@@ -413,7 +436,7 @@ impl App {
                 !tracks.is_empty()
             }
         };
-        ui.add_space(6.0);
+        ui.add_space(10.0);
 
         let mut start = false;
         match &self.progress {
@@ -421,7 +444,7 @@ impl App {
                 let done = split.done();
                 ui.add(
                     egui::ProgressBar::new(done as f32 / split.total.max(1) as f32)
-                        .desired_height(32.0)
+                        .desired_height(44.0)
                         .text(format!("{done} of {} tracks", split.total)),
                 );
             }
@@ -458,13 +481,13 @@ fn set_accessible_name(ui: &Ui, id: egui::Id, name: &str) {
 }
 
 fn big_button(text: &str) -> egui::Button<'_> {
-    egui::Button::new(RichText::new(text).strong()).min_size(egui::vec2(120.0, 32.0))
+    egui::Button::new(RichText::new(text).strong()).min_size(egui::vec2(160.0, 44.0))
 }
 
 /// Show a label on the left, and other things from right to left next to it.
 fn row(ui: &mut Ui, label: &str, add_contents: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        let size = egui::vec2(80.0, ui.spacing().interact_size.y);
+        let size = egui::vec2(110.0, ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
             ui.set_min_width(size.x);
             ui.label(label);
@@ -513,23 +536,6 @@ fn show_drop_hint(ui: &Ui) {
         egui::TextStyle::Heading.resolve(ui.style()),
         Color32::WHITE,
     );
-}
-
-fn show_about(ui: &mut Ui) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        ui.small("Unofficial fork of");
-        let link = |text: &str| RichText::new(text).small();
-        ui.hyperlink_to(
-            link("flac-tracksplit by Andreas Fuchs"),
-            "https://github.com/boinkor-net/flac-tracksplit",
-        );
-        ui.small("·");
-        ui.hyperlink_to(
-            link("Report a problem with this fork"),
-            "https://github.com/ygunayer/flac-tracksplit/issues",
-        );
-    });
 }
 
 fn duration(seconds: u64) -> String {

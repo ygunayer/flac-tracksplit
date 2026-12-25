@@ -9,7 +9,7 @@ use egui_kittest::{
     Harness,
     kittest::{NodeT, Queryable},
 };
-use flac_tracksplit_app::{Action, App};
+use flac_tracksplit_app::{Action, App, set_style};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -23,7 +23,8 @@ type Window = Harness<'static, (App, Vec<Action>)>;
 
 fn window() -> Window {
     Harness::builder()
-        .with_size(egui::vec2(640.0, 680.0))
+        .with_size(egui::vec2(800.0, 820.0))
+        .with_context_setup(set_style)
         .build_ui_state(
             |ui, (app, actions): &mut (App, Vec<Action>)| actions.extend(app.show(ui)),
             Default::default(),
@@ -126,7 +127,7 @@ fn split_with_cue_sheet_next_to_the_file() {
     // Tracks are directly below each other:
     let y = |text| window.get_by_label(text).rect().center().y;
     let distance = y("Two  –  Guest") - y("One");
-    assert!((10.0..40.0).contains(&distance), "{distance}");
+    assert!((20.0..60.0).contains(&distance), "{distance}");
     let preview = Path::new("Artist").join("1999 - Album").join("01.One.flac");
     assert!(window.query_by_label(preview.to_str().unwrap()).is_some());
 
