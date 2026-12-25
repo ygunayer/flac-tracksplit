@@ -13,8 +13,10 @@
   single file.
 * Apostrophes in tags are no longer replaced by `_` in the names of
   directories and files.
-* The Linux downloads now need glibc 2.35 or newer (e.g. Ubuntu 22.04 or
-  Debian 12), because static programs can't open windows.
+* There are now two kinds of Linux downloads. The new `linux-gnu` ones
+  contain the desktop app, and need glibc 2.28 or newer (e.g. Ubuntu 20.04,
+  Debian 10 or RHEL 8). The `linux-musl` ones still work on any system, but
+  only have a command line.
 * The library can now split FLAC data that isn't in a file, and list the
   tracks without writing them, using the new `Disc` type. It can also decode
   CUE sheets that don't use Unicode. `Disc` replaces

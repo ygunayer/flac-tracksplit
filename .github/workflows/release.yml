@@ -25,14 +25,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Static (musl) builds can't open windows. Building on an older
-          # system makes these work on all distributions that are as new.
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          # These work on systems whose glibc is at least as new as the one
+          # they're built with, which is 2.28 in this container.
+          - { os: ubuntu-latest, container: "almalinux:8", target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, container: "almalinux:8", target: aarch64-unknown-linux-gnu }
+          # These are static, so they work on any Linux system. But they only
+          # have a command line, since they can't load graphics libraries.
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
           - { os: macos-latest, target: aarch64-apple-darwin }
           - { os: macos-15-intel, target: x86_64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
     defaults:
       run:
         shell: bash
@@ -42,6 +47,12 @@ jobs:
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v7
+      - name: Install Rust and a linker
+        if: matrix.container
+        run: |
+          dnf install --quiet --assumeyes gcc
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Check that the tag matches the projects' version
         if: github.ref_type == 'tag'
         run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
@@ -74,10 +85,42 @@ jobs:
             flac-tracksplit-*.tar.gz
           if-no-files-found: error
 
+  linux:
+    name: Try on Linux systems (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: flac-tracksplit-${{ matrix.arch }}-unknown-linux-*
+          merge-multiple: true
+      - name: Run it
+        run: |
+          for file in *.tar.gz; do tar -xzf "$file"; done
+          try() {
+            libc=$1; shift
+            for image in "$@"; do
+              echo "== $libc on $image"
+              run="docker run --rm -v $PWD/flac-tracksplit-${{ matrix.arch }}-unknown-linux-$libc:/app:ro $image /app/flac-tracksplit"
+              $run --version
+              # There's no display, but it has to get as far as noticing that.
+              if $run 2> error.txt; then exit 1; fi
+              grep "Can't open a window" error.txt
+            done
+          }
+          try gnu ubuntu:20.04 debian:10 almalinux:8 fedora:latest
+          try musl alpine:latest debian:10 centos:7
+
   publish:
     name: Publish release
     if: github.ref_type == 'tag'
-    needs: [ci, build]
+    needs: [ci, build, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write

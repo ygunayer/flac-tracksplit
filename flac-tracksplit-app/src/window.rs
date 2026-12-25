@@ -14,6 +14,14 @@ const SETTINGS_KEY: &str = "settings";
 
 /// Open the window, and wait until it's closed.
 pub fn run() -> anyhow::Result<()> {
+    if cfg!(all(target_env = "musl", target_feature = "crt-static")) {
+        // With a static libc, there's no way to load the system's graphics libraries.
+        anyhow::bail!(
+            "Can't open a window: this version for any Linux system only has a command line.\n\n\
+             Run it with --help to see how to use that, or download the version for glibc \
+             (\"linux-gnu\") to get the desktop app."
+        );
+    }
     #[cfg(windows)]
     close_own_console();
     let options = eframe::NativeOptions {
