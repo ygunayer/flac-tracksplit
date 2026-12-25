@@ -1,59 +1,112 @@
-# `flac-tracksplit` - a tool for splitting whole-disc FLAC files with CUE sheets up into multiple tracks (unofficial fork)
+# flac-tracksplit (unofficial fork)
 
-> **This is an unofficial fork** of [flac-tracksplit](https://github.com/boinkor-net/flac-tracksplit) by Andreas Fuchs, who designed and wrote the tool. If you only need to split files with embedded CUE sheets, please use the original.
+> **Unofficial fork.** Andreas Fuchs designed and wrote the original [flac-tracksplit](https://github.com/boinkor-net/flac-tracksplit). If you only need to split files with embedded CUE sheets, please use the original.
 >
-> This fork adds external CUE sheets, output directory patterns and prebuilt binaries. These changes were written with AI assistance and haven't been reviewed or endorsed by the original author. Please [report problems with this fork here](https://github.com/ygunayer/flac-tracksplit/issues), not to the original project.
+> This fork adds external CUE sheets, output directory patterns and prebuilt binaries. An AI assistant helped write these changes, and the original author has not reviewed or endorsed them. Please [report problems with this fork here](https://github.com/ygunayer/flac-tracksplit/issues), not to the original project.
+
+`flac-tracksplit` splits a whole-disc FLAC file into one FLAC file per track, using an embedded or external CUE sheet. It copies the audio without re-encoding it, and keeps tags and cover art.
 
 [![CI](https://github.com/ygunayer/flac-tracksplit/actions/workflows/ci.yml/badge.svg)](https://github.com/ygunayer/flac-tracksplit/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/ygunayer/flac-tracksplit)](https://github.com/ygunayer/flac-tracksplit/releases/latest)
 
-## Background
+## Install
 
-*This section and "Future Work" are from the original README, in the words of its author, Andreas Fuchs.*
+1. Download the archive for your system:
 
-Say you were impressed by the conceptual purity of representing a *whole CD* as a single losslessly-compressed FLAC file, for archival purposes, say 11 years ago. You sunk a ton of time into ripping these CDs, dedicated a ton of storage space to them and also ensured that all the CDs you have are accurately represented as MusicBrainz releases and have perfect metadata, and all that.
+   | System | Download |
+   | --- | --- |
+   | Windows (x86-64) | [flac-tracksplit-x86_64-pc-windows-msvc.zip](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-pc-windows-msvc.zip) |
+   | Linux (x86-64) | [flac-tracksplit-x86_64-unknown-linux-musl.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-unknown-linux-musl.tar.gz) |
+   | Linux (ARM64) | [flac-tracksplit-aarch64-unknown-linux-musl.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-aarch64-unknown-linux-musl.tar.gz) |
+   | macOS (Apple silicon) | [flac-tracksplit-aarch64-apple-darwin.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-aarch64-apple-darwin.tar.gz) |
+   | macOS (Intel) | [flac-tracksplit-x86_64-apple-darwin.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-apple-darwin.tar.gz) |
 
-And further say that now you want to ... actually use these files for things, whereupon you discover that next to nothing supports the CUE+FLAC format anymore, and the only way to really get anything useful out of the hundreds of gigabytes of data you now have is to re-encode and re-tag and re-sort them. So, what do you do?
+2. Unpack it.
+3. Run `flac-tracksplit` from a terminal.
 
-You could turn to tools like [unflac](https://sr.ht/~ft/unflac/) or [trackfs](https://github.com/andresch/trackfs), but you'll find that they lose bits of metadata that might be present on your existing archival copies, and that they go and decode the FLAC file only to re-encode it again - what a waste of CPU time! (And in the case of trackfs, what a waste of wallclock time too - re-encoding is far too slow to stream the tracks with [navidrome](https://www.navidrome.org/), say).
+The binaries carry no code signature, so Windows and macOS may warn about them. On macOS, run `xattr -d com.apple.quarantine flac-tracksplit` to allow the program. Each [release](https://github.com/ygunayer/flac-tracksplit/releases) includes checksums in `SHA256SUMS`.
 
-So maybe this tool can help.
+To build from source instead, install [Rust](https://rustup.rs/) and run:
 
-`flac-tracksplit` does frame-accurate FLAC splitting along track boundaries, with a focus on *not doing unnecessary work*, and especially not re-encoding all that valuable data. It commits various crimes to get a split-out set of tracks from your archival copies, but those tracks do contain all the per-track (and whole-album) tags you have set on them, as well as decode correctly (with seeking), and they all start and end on the correct time stamps (caveat, they end on the `FRAME` boundary, which may include a few samples from the next track; this is not more than a few milliseconds in typical use though).
+```sh
+cargo install --git https://github.com/ygunayer/flac-tracksplit
+```
 
-## Installation
-
-Download the latest version of this fork for your system:
-
-| System | Download |
-| --- | --- |
-| Windows (x86-64) | [flac-tracksplit-x86_64-pc-windows-msvc.zip](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-pc-windows-msvc.zip) |
-| Linux (x86-64) | [flac-tracksplit-x86_64-unknown-linux-musl.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-unknown-linux-musl.tar.gz) |
-| Linux (ARM64) | [flac-tracksplit-aarch64-unknown-linux-musl.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-aarch64-unknown-linux-musl.tar.gz) |
-| macOS (Apple silicon) | [flac-tracksplit-aarch64-apple-darwin.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-aarch64-apple-darwin.tar.gz) |
-| macOS (Intel) | [flac-tracksplit-x86_64-apple-darwin.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-apple-darwin.tar.gz) |
-
-Unpack the archive and run `flac-tracksplit` from a terminal. The binaries aren't signed, so Windows and macOS may warn about them; on macOS, `xattr -d com.apple.quarantine flac-tracksplit` allows it to run. Checksums are in `SHA256SUMS` on the [releases page](https://github.com/ygunayer/flac-tracksplit/releases).
-
-Or build it from source with [Rust](https://rustup.rs/): `cargo install --git https://github.com/ygunayer/flac-tracksplit`. The `flac-tracksplit` crate on crates.io is the original version, without this fork's changes.
+The `flac-tracksplit` crate on crates.io contains the original version, without this fork's changes.
 
 ## Usage
 
-To use it, run `flac-tracksplit --output-dir /output/files/will/go/here /path/to/your/archival/copies/*.flac`
+```sh
+flac-tracksplit [OPTIONS] [FLAC FILES]...
+```
 
-Tracks are sorted into `<Album Artist>/<Release year> - <Album name>/` below the output directory. To choose the album's directory yourself, use the placeholders `{album_artist}`, `{album_name}` and `{album_year}`:
+Split files that contain an embedded CUE sheet:
 
-`flac-tracksplit --output-dir "../{album_name} ({album_year})" /path/to/your/archival/copies/*.flac`
+```sh
+flac-tracksplit --output-dir music album1.flac album2.flac
+```
 
-The tracks then go directly into that directory. If an album doesn't have the tags to fill in a placeholder, splitting it fails. Put the pattern in quotes; nothing in it needs escaping in common shells on Linux, macOS or Windows. For literal braces in a directory name, write `{{` and `}}`.
+Split a file with an external CUE sheet:
 
-If the CUE sheet isn't embedded in the FLAC file, pass it with `--input-cue-file` (this works on one FLAC file at a time):
+```sh
+flac-tracksplit --output-dir music --input-cue-file album.cue album.flac
+```
 
-`flac-tracksplit --output-dir /output/files/will/go/here --input-cue-file album.cue album.flac`
+Choose the album directory with a pattern:
 
-The CUE file must be UTF-8 encoded and describe a single audio file. Its titles, performers, ISRCs and `REM` `DATE`/`GENRE`/`DISCNUMBER`/`TOTALDISCS` entries fill in tags that the FLAC file doesn't have. As with embedded sheets, a track that has a pregap (`INDEX 00`) starts at the pregap.
+```sh
+flac-tracksplit --output-dir "music/{album_name} ({album_year})" album.flac
+```
 
-The splitting process is multi-threaded (one archival file being processed per physical core in your machine) and should take no more than about a second per album.
+### Options
 
-## Future Work
+| Option | Default | Description |
+| --- | --- | --- |
+| `--output-dir <DIR>` | `./` | Directory or [pattern](#output-paths) that determines where the tracks go |
+| `--input-cue-file <FILE>` | | [External CUE sheet](#external-cue-sheets) to use instead of the embedded one |
+| `--metadata-padding <SIZE>` | `2kB` | Free space to reserve in each track for later tag edits |
+| `--help` | | Show the help text |
+| `--version` | | Show the version |
 
-This tool is fast enough to make a FUSE filesystem viable! Maybe somebody wants to contribute one of those, that would be hilarious. (But then, I am using this tool to split my cue+flac files out into per-track copies and will start treating those as the canonical data set; too few things out there support cue+flac to make these archival copies worth it.)
+### Output paths
+
+Without placeholders in `--output-dir`, each track goes to:
+
+```text
+<DIR>/<Album artist>/<Date> - <Album>/<Track number>.<Title>.flac
+```
+
+With placeholders, each track goes directly into the directory that the pattern describes:
+
+```text
+<DIR>/<Track number>.<Title>.flac
+```
+
+| Placeholder | Value |
+| --- | --- |
+| `{album_artist}` | `ALBUMARTIST` tag, or `ARTIST` if missing |
+| `{album_name}` | `ALBUM` tag |
+| `{album_year}` | Year from the `DATE` tag, or from `YEAR` if missing |
+
+- Put quotes around patterns. Common shells on Linux, macOS and Windows then need no further escaping.
+- If an album lacks the tags for a placeholder, the program stops with an error and writes no tracks for that album.
+- To use a literal brace in a directory name, double it: `{{` or `}}`.
+- Characters in tags that could cause trouble in paths, such as `/` and `:`, turn into `_`.
+- For albums with several discs (`TOTALDISCS` above 1), file names start with the disc number, as in `02-01.Title.flac`.
+- Audio before the first track goes into a separate track with the number `00`.
+
+### External CUE sheets
+
+- `--input-cue-file` works with exactly one FLAC file at a time.
+- The CUE file must use UTF-8, refer to only one audio file and contain only audio tracks.
+- The program reads titles, performers, ISRCs and the `REM` fields `DATE`, `GENRE`, `DISCNUMBER` and `TOTALDISCS`.
+- Album tags in the FLAC file take priority over the CUE sheet. So do tags for a specific track, such as `TITLE[1]`.
+
+### Track boundaries
+
+- If a track has a pregap (`INDEX 00`), the track starts there. Otherwise it starts at `INDEX 01`.
+- Cuts can only happen between FLAC frames, so a track may end with a few milliseconds of the next one.
+- The program skips files without a CUE sheet and shows a warning.
+
+## License
+
+[MIT](LICENSE.txt)
