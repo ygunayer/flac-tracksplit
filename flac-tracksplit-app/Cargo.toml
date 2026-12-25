@@ -33,7 +33,6 @@ eframe = { version = "0.38.1", default-features = false, features = [
     "x11",
 ] }
 flac-tracksplit.workspace = true
-flac-tracksplit-dylib.workspace = true
 open = "5.4.5"
 pollster = "1.0.3"
 rayon = "1.12.0"
@@ -41,6 +40,10 @@ rfd = "0.18.0"
 tracing.workspace = true
 tracing-indicatif = "0.3.14"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+# There are no dynamic libraries for musl.
+[target.'cfg(not(target_env = "musl"))'.dependencies]
+flac-tracksplit-dylib.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }

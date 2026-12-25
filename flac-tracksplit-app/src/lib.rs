@@ -1,7 +1,7 @@
 //! App to split whole-disc FLAC files into tracks.
 
 // Link to the library dynamically in debug builds, and statically in release builds.
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, not(target_env = "musl")))]
 use flac_tracksplit_dylib as _;
 
 mod album;
