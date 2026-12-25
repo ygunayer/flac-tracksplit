@@ -2,8 +2,7 @@
 
 use anyhow::{Context, bail, ensure};
 use std::{
-    fs::File,
-    io::{BufReader, Read},
+    io::{BufReader, Read, Seek},
     path::Path,
 };
 use symphonia_core::meta::Tag;
@@ -19,54 +18,61 @@ pub struct Cue {
     pub points: Vec<u64>,
 }
 
-/// Read the CUE sheet embedded in a FLAC file. Returns no tracks if there is none.
+/// Find the block with the embedded CUE sheet in a FLAC stream, if there is one.
 ///
 /// Symphonia parses these too, but doesn't expose the track numbers.
-pub(crate) fn read_embedded(path: &Path) -> anyhow::Result<Vec<Cue>> {
+pub(crate) fn find_embedded<S: Read + Seek>(source: &mut S) -> anyhow::Result<Option<Vec<u8>>> {
     const CUESHEET_BLOCK: u8 = 5;
 
-    let mut file = BufReader::new(File::open(path)?);
+    let mut source = BufReader::new(source);
     let mut marker = [0; 4];
-    file.read_exact(&mut marker)?;
+    source.read_exact(&mut marker)?;
     ensure!(&marker == b"fLaC", "not a FLAC file");
     loop {
         let mut header = [0; 4];
-        file.read_exact(&mut header)?;
+        source.read_exact(&mut header)?;
         let [kind, length @ ..] = header;
         let length = u32::from_be_bytes([0, length[0], length[1], length[2]]);
         if kind & 0x7f == CUESHEET_BLOCK {
-            let mut bytes = vec![0; length as usize];
-            file.read_exact(&mut bytes)?;
-            let sheet = metaflac::block::CueSheet::from_bytes(&bytes)?;
-            return Ok(sheet
-                .tracks
-                .iter()
-                .map(|track| Cue {
-                    index: track.number.into(),
-                    start_ts: track.offset,
-                    points: track.indices.iter().map(|index| index.offset).collect(),
-                })
-                .collect());
+            let mut block = vec![0; length as usize];
+            source.read_exact(&mut block)?;
+            return Ok(Some(block));
         }
         if kind & 0x80 != 0 {
-            return Ok(vec![]); // That was the last metadata block.
+            return Ok(None); // That was the last metadata block.
         }
-        file.seek_relative(length.into())?;
+        source.seek_relative(length.into())?;
     }
+}
+
+/// Parse the block with an embedded CUE sheet.
+///
+/// This panics if the block is truncated, so let Symphonia validate the FLAC stream first.
+pub(crate) fn parse_embedded(block: &[u8]) -> anyhow::Result<Vec<Cue>> {
+    let sheet = metaflac::block::CueSheet::from_bytes(block)?;
+    Ok(sheet
+        .tracks
+        .iter()
+        .map(|track| Cue {
+            index: track.number.into(),
+            start_ts: track.offset,
+            points: track.indices.iter().map(|index| index.offset).collect(),
+        })
+        .collect())
 }
 
 /// The number of CD frames ("sectors") per second, the unit of CUE sheet time stamps.
 const FRAMES_PER_SECOND: u64 = 75;
 
 /// A CUE sheet read from a text file, describing the tracks in a single audio file.
-#[derive(Debug, Default, PartialEq)]
-pub(crate) struct CueSheet {
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CueSheet {
     /// Whole-disc tags, as `(vorbis comment name, value)`.
     tags: Vec<(&'static str, String)>,
     tracks: Vec<CueTrack>,
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 struct CueTrack {
     number: u32,
     /// Track-specific tags, as `(vorbis comment name, value)`.
@@ -78,7 +84,8 @@ struct CueTrack {
 }
 
 impl CueSheet {
-    pub(crate) fn from_file(path: &Path) -> anyhow::Result<Self> {
+    /// Read a CUE sheet from a UTF-8 text file.
+    pub fn from_file(path: &Path) -> anyhow::Result<Self> {
         let bytes =
             std::fs::read(path).with_context(|| format!("reading CUE sheet file {:?}", path))?;
         let text = String::from_utf8(bytes).with_context(|| {
@@ -87,7 +94,8 @@ impl CueSheet {
         Self::parse(&text).with_context(|| format!("parsing CUE sheet file {:?}", path))
     }
 
-    fn parse(text: &str) -> anyhow::Result<Self> {
+    /// Parse the text of a CUE sheet.
+    pub fn parse(text: &str) -> anyhow::Result<Self> {
         let mut sheet = Self::default();
         let mut seen_file = false;
         let text = text.trim_start_matches('\u{feff}');

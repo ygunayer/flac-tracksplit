@@ -4,6 +4,12 @@
 
 ## [Unreleased] - ReleaseDate
 
+* The library can now split FLAC data that isn't in a file, and list the
+  tracks without writing them, using the new `Disc` type. It replaces
+  `Track::write_to_file`. `Track`'s pictures are now in an `Arc`.
+* The command line program's dependencies are now behind the `cli`
+  feature of the library, which is on by default.
+
 ## [[0.3.0](https://github.com/ygunayer/flac-tracksplit/releases/tag/v0.3.0)] - 2026-12-25
 
 * Updated all dependencies, including Symphonia to 0.6. In the library,

@@ -1,3 +1,8 @@
+//! Splits whole-disc FLAC files into tracks, along the boundaries in a CUE sheet.
+//!
+//! [split_one_file] does this for a file on disk. [Disc] doesn't use the file
+//! system, and allows looking at the tracks before writing them.
+
 use anyhow::{Context, bail};
 use int_conv::Truncate;
 use metaflac::{
@@ -12,32 +17,25 @@ use std::{
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
     str::FromStr,
+    sync::Arc,
 };
 use symphonia_bundle_flac::FlacReader;
 use symphonia_core::{
     checksum::{Crc8Ccitt, Crc16Ansi},
-    codecs::CodecParameters,
     errors::Error,
-    formats::{FormatReader, TrackType},
-    io::{MediaSourceStream, Monitor, ReadBytes},
+    formats::FormatReader,
+    io::{Monitor, ReadBytes},
     meta::{ColorMode, RawValue, StandardVisualKey, Tag, Visual},
     packet::Packet,
 };
 use tracing::{debug, info, instrument, warn};
 
 mod cuesheet;
-pub use cuesheet::Cue;
-use cuesheet::CueSheet;
+pub use cuesheet::{Cue, CueSheet};
+mod disc;
+pub use disc::{Disc, PlannedTrack};
 mod output_dir;
 pub use output_dir::{DirPattern, OutputDir};
-
-/// Detect if the current cue track has any pregaps, and return their end/start timestamp, if so.
-fn maybe_pregap(cue: &Cue) -> Option<u64> {
-    if !cue.index == 1 || cue.points.len() == 1 {
-        return None;
-    }
-    cue.points.last().copied()
-}
 
 /// Split a FLAC file into one file per track, returning the paths of the files written.
 ///
@@ -56,51 +54,9 @@ pub fn split_one_file<P: AsRef<Path> + Debug>(
 ) -> anyhow::Result<Vec<PathBuf>> {
     let cue_sheet = cue_path.map(CueSheet::from_file).transpose()?;
     let file = File::open(&input_path).with_context(|| format!("opening {:?}", input_path))?;
-    let file_length = file.metadata().context("file metadata")?.len();
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-    let mut reader =
-        FlacReader::try_new(mss, Default::default()).context("could not create flac reader")?;
-    debug!("tracks: {:?}", reader.tracks());
-    let track = reader
-        .default_track(TrackType::Audio)
-        .context("no default track")?;
-    let Some(CodecParameters::Audio(codec_params)) = &track.codec_params else {
-        bail!("Unclear track codec params - Not a flac file?");
-    };
-    let data = codec_params
-        .extra_data
-        .as_ref()
-        .context("Unclear track codec params - Not a flac file?")?;
-    let info = StreamInfo::from_bytes(data);
-    let cues = match &cue_sheet {
-        Some(sheet) => sheet.to_cues(info.sample_rate, info.total_samples)?,
-        None => {
-            cuesheet::read_embedded(input_path.as_ref()).context("reading embedded CUE sheet")?
-        }
-    };
-    let time_base = track.time_base.context("track time base")?;
-    if time_base.numer.get() != 1 {
-        bail!(
-            "track time_base numerator should be a fraction like 1/44000, instead {:?}",
-            time_base
-        );
-    }
-    if time_base.denom.get() != info.sample_rate {
-        bail!(
-            "track time_base denominator ({:?}) should be the same as the overall streaminfo ({:?})",
-            time_base,
-            info.sample_rate
-        );
-    }
-    // since we're sure that the sample rate is an even denominator of
-    // symphonia's TimeBase, we can assume that the time stamps are in
-    // samples:
-    let last_ts: u64 = info.total_samples;
-
+    let mut disc = Disc::read(file, cue_sheet)?;
     let mut track_paths = vec![];
-    let mut cue_iter = cues.iter().peekable();
-    let mut audio_buffer = Vec::with_capacity(file_length.try_into().unwrap());
-    if cue_iter.peek().is_none() {
+    if !disc.has_cue_sheet() {
         warn!(
             action = "skipping",
             remedy = "Pass the sheet with `--input-cue-file`, or use `metaflac --import-cuesheet-from` to embed it.",
@@ -109,91 +65,15 @@ pub fn split_one_file<P: AsRef<Path> + Debug>(
         return Ok(track_paths);
     }
 
-    let (file_tags, visuals) = match reader.metadata().current() {
-        Some(metadata) => (metadata.media.tags.clone(), metadata.media.visuals.clone()),
-        None => (vec![], vec![]),
-    };
-    let tags_for = |cue: &Cue, number: u32| {
-        let mut tags = file_tags.clone();
-        if let Some(sheet) = &cue_sheet {
-            sheet.add_tags(cue.index, number, &mut tags);
+    for planned in disc.plan(output_dir)? {
+        let path = &planned.path;
+        debug!(number = planned.track.number, output = ?path, "Track");
+        if let Some(parent) = path.parent() {
+            create_dir_all(parent).context("creating album dir")?;
         }
-        tags
-    };
-
-    // Tags that apply to the whole album, i.e. not ones like `TITLE[1]`:
-    let album_tag = |name: &str| {
-        file_tags
-            .iter()
-            .find(|tag| tag.raw.key.eq_ignore_ascii_case(name))
-            .map(|tag| tag.raw.value.to_string())
-            .or_else(|| cue_sheet.as_ref()?.disc_tag(name).map(str::to_string))
-    };
-    let album_dir = match output_dir {
-        OutputDir::Base(_) => None,
-        OutputDir::Pattern(pattern) => Some(pattern.resolve(album_tag)?),
-    };
-    let output_path = |track: &Track| match (output_dir, &album_dir) {
-        (_, Some(dir)) => dir.join(track.file_name()),
-        (OutputDir::Base(dir), None) => dir.join(track.pathname()),
-        (OutputDir::Pattern(_), None) => unreachable!("patterns are always resolved"),
-    };
-
-    // Detect pregap track 0:
-    let mut pregap_start_ts: Option<u64> = None;
-    if let Some(cue) = cue_iter.peek()
-        && let Some(pregap) = maybe_pregap(cue)
-    {
-        let pregap_track = Track::from_tags(
-            &info,
-            cue,
-            pregap,
-            &tags_for(cue, 0),
-            &visuals,
-            None,
-            Some(0),
-        );
-        let pregap_path = pregap_track.write_to_file(
-            output_path(&pregap_track),
-            &mut reader,
-            &mut audio_buffer,
-            metadata_padding,
-        )?;
-        debug!(number = pregap_track.number, output = ?pregap_path, "Pregap");
-        track_paths.push(pregap_path);
-        pregap_start_ts = Some(pregap);
-    }
-
-    // Handle regular tracks:
-    while let Some(cue) = cue_iter.next() {
-        audio_buffer.clear();
-        let next = cue_iter.peek();
-        let end_ts = match next {
-            None => last_ts, // no lead-out, fudge it.
-            Some(track) if track.index == LEAD_OUT_TRACK_NUMBER => {
-                // we have a lead-out, capture the whole in the last track.
-                let end_ts = track.start_ts;
-                cue_iter.next();
-                end_ts
-            }
-            Some(track) => track.start_ts,
-        };
-        let track = Track::from_tags(
-            &info,
-            cue,
-            end_ts,
-            &tags_for(cue, cue.index),
-            &visuals,
-            pregap_start_ts.take(),
-            None,
-        );
-        debug!(number = track.number, output = ?track.pathname(), "Track");
-        track_paths.push(track.write_to_file(
-            output_path(&track),
-            &mut reader,
-            &mut audio_buffer,
-            metadata_padding,
-        )?);
+        let file = File::create(path).unwrap();
+        disc.write_track(&planned, metadata_padding, file)?;
+        track_paths.push(planned.path);
     }
     info!("Done with disc image");
     Ok(track_paths)
@@ -210,7 +90,8 @@ pub struct Track {
     pub start_ts: u64,
     pub end_ts: u64,
     pub tags: Vec<Tag>,
-    pub visuals: Vec<Visual>,
+    /// Cover art and other pictures, which all of a disc's tracks share.
+    pub visuals: Arc<[Visual]>,
 }
 
 impl std::fmt::Debug for Track {
@@ -235,7 +116,7 @@ impl Track {
         cue: &Cue,
         end_ts: u64,
         tags: &[Tag],
-        visuals: &[Visual],
+        visuals: Arc<[Visual]>,
         start_ts: Option<u64>,
         track_number: Option<u32>,
     ) -> Self {
@@ -255,11 +136,10 @@ impl Track {
                 tag_name.map(|key| Tag::new_from_parts(key, tag.raw.value.clone(), tag.std.clone()))
             })
             .collect();
-        let visuals = visuals.to_vec();
         Self {
             streaminfo: StreamInfo {
                 md5: [0u8; 16].to_vec(),
-                total_samples: (end_ts - start_ts),
+                total_samples: end_ts.saturating_sub(start_ts),
                 ..streaminfo.clone()
             },
             number: track_number.unwrap_or(cue.index),
@@ -467,29 +347,6 @@ impl Track {
                 return Ok(frame.samples_processed);
             }
         }
-    }
-
-    /// Write the track to the file at `path`, creating its parent directories if necessary.
-    pub fn write_to_file(
-        &self,
-        path: PathBuf,
-        reader: &mut FlacReader,
-        mut audio_buffer: &mut Vec<u8>,
-        metadata_padding: u32,
-    ) -> anyhow::Result<PathBuf> {
-        if let Some(parent) = path.parent() {
-            create_dir_all(parent).context("creating album dir")?;
-        }
-        let mut f = File::create(&path).unwrap();
-        let sample_count = self
-            .write_audio(reader, &mut audio_buffer)
-            .with_context(|| format!("buffering track {:?} audio", path))?;
-
-        self.write_metadata(sample_count, metadata_padding, &mut f)
-            .with_context(|| format!("writing track {:?}", path))?;
-        f.write_all(audio_buffer)
-            .with_context(|| format!("writing track {:?} audio", path))?;
-        Ok(path)
     }
 }
 
