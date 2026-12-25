@@ -150,9 +150,8 @@ jobs:
           awk -v version="[${GITHUB_REF_NAME#v}]" '
             /^## / { found = index($0, version) > 0; next }
             found
-          ' CHANGELOG.md > changes.md
-          grep -q . changes.md
-          cat .github/FORK_NOTICE.md changes.md > notes.md
+          ' CHANGELOG.md > notes.md
+          grep -q . notes.md
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$GITHUB_REF_NAME" --notes-file notes.md

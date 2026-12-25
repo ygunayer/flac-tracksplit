@@ -1,8 +1,8 @@
 # Contributing
 
-This repository contains an unofficial fork of [flac-tracksplit](https://github.com/boinkor-net/flac-tracksplit)
-by Andreas Fuchs. Please send reports and changes for this fork here, not to
-the original project.
+Please send reports and changes for this version of `flac-tracksplit` here,
+not to the [original project](https://github.com/boinkor-net/flac-tracksplit)
+by Andreas Fuchs.
 
 * [Report an issue](../../issues)
 * [Send a pull request](../../pulls)

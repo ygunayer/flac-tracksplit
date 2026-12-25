@@ -1,6 +1,6 @@
 [package]
 name = "flac-tracksplit"
-description = "Unofficial fork: Library to split FLAC+CUE (embedded or external) into multiple tracks"
+description = "Library to split FLAC+CUE (embedded or external) into multiple tracks"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
