@@ -4,6 +4,8 @@
 
 ## [Unreleased] - ReleaseDate
 
+## [[0.4.1](https://github.com/ygunayer/flac-tracksplit/releases/tag/v0.4.1)] - 2026-12-25
+
 * Tags are now always written in the same order as in the original file, so
   splitting a file again results in identical files.
 * If a tag appears several times, such as `GENRE`, the tracks now contain all
