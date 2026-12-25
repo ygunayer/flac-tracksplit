@@ -318,6 +318,12 @@ fn choose_the_encoding() {
     let mut window = window();
     drop_files(&mut window, &[&flac]);
     assert_sees(&window, &["Первая песня"]);
+    assert!(!sees(&window, "doesn't use Unicode"));
+    window.get_by_label("About the text encoding").hover();
+    window.run_steps(60);
+    assert_sees(&window, &["doesn't use Unicode"]);
+    window.remove_cursor();
+    window.run();
     // The menu shows its value rather than a label.
     window.get_by_value("Cyrillic").click();
     window.run();

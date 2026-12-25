@@ -40,7 +40,7 @@ The desktop app will arrive with the next release. Until then, build from source
 Run `flac-tracksplit` without arguments to open the app:
 
 1. Drop a FLAC file on the window. Without an embedded CUE sheet, the app looks for `album.cue` or `album.flac.cue` next to `album.flac`. To use another CUE sheet, drop that too.
-2. Check the tracks. If the titles look wrong, choose another language for the CUE sheet.
+2. Check the tracks. If the titles look wrong, choose another text encoding.
 3. Choose where to save the tracks. The folder name accepts the same [placeholders](#output-paths) as `--output-dir`.
 4. Press **Split**.
 

@@ -12,6 +12,11 @@ use std::{
     time::Duration,
 };
 
+const ENCODING_HELP: &str = "\
+    This CUE sheet doesn't use Unicode, and doesn't say how its text is encoded, so this is a guess.\n\n\
+    If titles look garbled, choose another encoding. This affects the names and tags of the new \
+    files, but doesn't change the CUE sheet.";
+
 const DEFAULT_FOLDER: &str = "{album_artist}/{album_year} - {album_name}";
 
 /// Something that the user wants to do outside of the app's window.
@@ -283,7 +288,7 @@ impl App {
             if let Some(cue) = &album.cue
                 && let Some(current) = cue.encoding
             {
-                row(ui, "Its language", |ui| {
+                row(ui, "Text encoding", |ui| {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         let name = |encoding: &'static encoding_rs::Encoding| {
                             ENCODINGS
@@ -300,8 +305,12 @@ impl App {
                                     }
                                 }
                             });
-                        set_accessible_name(ui, menu.response.id, "Its language");
-                        ui.label("Change this if titles look wrong.");
+                        set_accessible_name(ui, menu.response.id, "Text encoding");
+                        let help = egui::Button::new("?")
+                            .corner_radius(255)
+                            .sense(egui::Sense::hover());
+                        let help = ui.add(help).on_hover_text(ENCODING_HELP);
+                        set_accessible_name(ui, help.id, "About the text encoding");
                     });
                 });
             }
@@ -546,7 +555,7 @@ fn big_button_size(ui: &Ui) -> egui::Vec2 {
 /// Show a label on the left, and other things from right to left next to it.
 fn row(ui: &mut Ui, label: &str, add_contents: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        let size = egui::vec2(6.5 * text_size(ui), ui.spacing().interact_size.y);
+        let size = egui::vec2(7.5 * text_size(ui), ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
             ui.set_min_width(size.x);
             ui.label(label);
