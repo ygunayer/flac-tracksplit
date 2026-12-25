@@ -25,21 +25,25 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html { background: var(--back); }
 body {
-  margin: 0 auto;
+  margin: 2rem auto;
   max-width: 48rem;
-  height: 100dvh;
+  /* Once this is full, the list of tracks scrolls. */
+  max-height: calc(100dvh - 4rem);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
   display: flex;
   flex-direction: column;
-  background: var(--back);
   color: var(--text);
   font: 0.9375rem/1.4 system-ui, sans-serif;
 }
 header, footer, section { padding: 1rem; }
 header, #input, #info { border-bottom: 1px solid var(--line); }
 header, footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-footer { min-height: 4.5rem; }
+footer { padding-top: 0; }
 h1 { margin: 0; font-size: 1rem; }
+h1 .weak { margin-left: 0.3rem; font-weight: normal; }
 h2 { margin: 0; font-size: 1.4rem; font-weight: 500; overflow-wrap: anywhere; }
 a { color: inherit; }
 p { margin: 0; }
@@ -61,7 +65,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .weak { color: var(--weak); }
 .warning { color: var(--warning); }
 .error { color: var(--error); overflow-wrap: anywhere; }
-#empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.7rem; }
+#empty { padding: 4rem 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.7rem; }
 #input, #output { display: grid; gap: 0.5rem; }
 fieldset { display: contents; }
 .row { display: grid; grid-template-columns: 7rem 1fr auto; align-items: center; gap: 0.5rem; min-height: 2.1rem; }
@@ -70,8 +74,9 @@ fieldset { display: contents; }
 .row > .wide { overflow: visible; }
 .row > #first { white-space: normal; overflow-wrap: anywhere; }
 #folder { width: 100%; background: var(--field); border-color: var(--line); }
-#info { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.3rem; }
-#tracks { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0.4rem 0 0; padding: 0; }
+#info { min-height: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+#tracks { min-height: 0; overflow-y: auto; list-style: none; margin: 0.4rem 0 0; padding: 0; }
+#tracks:empty { display: none; }
 #tracks li { display: grid; grid-template-columns: 2rem 1fr auto; gap: 0.3rem; padding: 0.2rem 0.5rem 0.2rem 0; }
 #tracks li > span { font-variant-numeric: tabular-nums; }
 #tracks li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -96,7 +101,7 @@ fieldset { display: contents; }
 progress { flex: 1; max-width: 20rem; accent-color: var(--accent); }
 #drop { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: #000b; color: #fff; font-size: 1.4rem; pointer-events: none; }
 @media (max-width: 40rem), (max-height: 40rem) {
-  body { height: auto; min-height: 100dvh; }
+  body { margin: 0 auto; max-height: none; border: none; border-radius: 0; }
   #tracks { overflow: visible; }
 }
 @media (max-width: 34rem) {
@@ -109,7 +114,7 @@ progress { flex: 1; max-width: 20rem; accent-color: var(--accent); }
 </head>
 <body>
 <header>
-  <h1>flac-tracksplit</h1>
+  <h1>flac-tracksplit <span class="weak" id="version"></span></h1>
   <a href="https://github.com/ygunayer/flac-tracksplit">GitHub</a>
 </header>
 
@@ -177,9 +182,8 @@ If titles look garbled, choose another encoding. This affects the names and tags
   <p id="message" role="status" hidden></p>
 </section>
 
-<footer>
-  <span class="weak" id="version"></span>
-  <div id="status" hidden>
+<footer id="footer" hidden>
+  <div id="status">
     <span id="status-text" role="status"></span>
     <progress id="progress" aria-label="Progress"></progress>
     <button class="main" id="split">Split</button>
@@ -554,7 +558,7 @@ function showAlbum() {
 function render() {
   const { album, cue, dir, progress } = state;
   $("empty").hidden = Boolean(album);
-  for (const id of ["input", "info", "output", "status"]) $(id).hidden = !album;
+  for (const id of ["input", "info", "output", "footer"]) $(id).hidden = !album;
   setText(album ? "input-error" : "empty-error", state.inputError);
   if (!album) {
     if (cue) {
