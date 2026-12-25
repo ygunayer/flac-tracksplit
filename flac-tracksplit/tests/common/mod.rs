@@ -112,12 +112,15 @@ pub fn embedded_cue(tracks: &[(u8, u64, &[u64])]) -> CueSheet {
 /// Read back which blocks of the original file a track consists of.
 pub fn blocks(path: &Path) -> Vec<u8> {
     let stream = MediaSourceStream::new(Box::new(File::open(path).unwrap()), Default::default());
-    let mut reader = FlacReader::try_new(stream, &Default::default()).unwrap();
+    let mut reader = FlacReader::try_new(stream, Default::default()).unwrap();
     let mut blocks = vec![];
-    while let Ok(packet) = reader.next_packet() {
+    while let Some(packet) = reader.next_packet().unwrap() {
         // Frames must be renumbered to start at 0 in every track.
-        assert_eq!(packet.ts, blocks.len() as u64 * u64::from(BLOCK_SIZE));
-        blocks.push(packet.buf()[8]);
+        assert_eq!(
+            packet.pts.get(),
+            blocks.len() as i64 * i64::from(BLOCK_SIZE)
+        );
+        blocks.push(packet.data[8]);
     }
     let info = metaflac::Tag::read_from_path(path).unwrap();
     assert_eq!(

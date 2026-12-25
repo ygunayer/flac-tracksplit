@@ -9,31 +9,34 @@ use std::{
     borrow::Cow,
     fmt::Debug,
     fs::{File, create_dir_all},
-    io::Write,
-    num::NonZeroU32,
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
     str::FromStr,
 };
 use symphonia_bundle_flac::FlacReader;
 use symphonia_core::{
     checksum::{Crc8Ccitt, Crc16Ansi},
-    formats::{Cue, CuePoint, FormatReader, Packet},
+    codecs::CodecParameters,
+    errors::Error,
+    formats::{FormatReader, TrackType},
     io::{MediaSourceStream, Monitor, ReadBytes},
-    meta::{StandardVisualKey, Tag, Value, Visual},
+    meta::{ColorMode, RawValue, StandardVisualKey, Tag, Visual},
+    packet::Packet,
 };
 use tracing::{debug, info, instrument, warn};
 
 mod cuesheet;
+pub use cuesheet::Cue;
 use cuesheet::CueSheet;
 mod output_dir;
 pub use output_dir::{DirPattern, OutputDir};
 
-/// Detect if the current cue track has any pregaps, and return their end/start timestamps, if so.
-fn maybe_pregap(cue: &Cue) -> Option<CuePoint> {
+/// Detect if the current cue track has any pregaps, and return their end/start timestamp, if so.
+fn maybe_pregap(cue: &Cue) -> Option<u64> {
     if !cue.index == 1 || cue.points.len() == 1 {
         return None;
     }
-    cue.points.last().cloned()
+    cue.points.last().copied()
 }
 
 /// Split a FLAC file into one file per track, returning the paths of the files written.
@@ -56,26 +59,33 @@ pub fn split_one_file<P: AsRef<Path> + Debug>(
     let file_length = file.metadata().context("file metadata")?.len();
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut reader =
-        FlacReader::try_new(mss, &Default::default()).context("could not create flac reader")?;
+        FlacReader::try_new(mss, Default::default()).context("could not create flac reader")?;
     debug!("tracks: {:?}", reader.tracks());
-    let track = reader.default_track().context("no default track")?;
-    let data = match &track.codec_params.extra_data {
-        Some(it) => it,
-        _ => bail!("Unclear track codec params - Not a flac file?"),
+    let track = reader
+        .default_track(TrackType::Audio)
+        .context("no default track")?;
+    let Some(CodecParameters::Audio(codec_params)) = &track.codec_params else {
+        bail!("Unclear track codec params - Not a flac file?");
     };
+    let data = codec_params
+        .extra_data
+        .as_ref()
+        .context("Unclear track codec params - Not a flac file?")?;
     let info = StreamInfo::from_bytes(data);
     let cues = match &cue_sheet {
         Some(sheet) => sheet.to_cues(info.sample_rate, info.total_samples)?,
-        None => reader.cues().to_vec(),
+        None => {
+            cuesheet::read_embedded(input_path.as_ref()).context("reading embedded CUE sheet")?
+        }
     };
-    let time_base = track.codec_params.time_base.context("track time base")?;
-    if time_base.numer != 1 {
+    let time_base = track.time_base.context("track time base")?;
+    if time_base.numer.get() != 1 {
         bail!(
             "track time_base numerator should be a fraction like 1/44000, instead {:?}",
             time_base
         );
     }
-    if time_base.denom != info.sample_rate {
+    if time_base.denom.get() != info.sample_rate {
         bail!(
             "track time_base denominator ({:?}) should be the same as the overall streaminfo ({:?})",
             time_base,
@@ -100,10 +110,8 @@ pub fn split_one_file<P: AsRef<Path> + Debug>(
     }
 
     let (file_tags, visuals) = match reader.metadata().current() {
-        Some(metadata) => (metadata.tags().to_vec(), metadata.visuals().to_vec()),
-        // An external CUE sheet can supply the tags instead.
-        None if cue_sheet.is_some() => (vec![], vec![]),
-        None => bail!("track tags"),
+        Some(metadata) => (metadata.media.tags.clone(), metadata.media.visuals.clone()),
+        None => (vec![], vec![]),
     };
     let tags_for = |cue: &Cue, number: u32| {
         let mut tags = file_tags.clone();
@@ -117,8 +125,8 @@ pub fn split_one_file<P: AsRef<Path> + Debug>(
     let album_tag = |name: &str| {
         file_tags
             .iter()
-            .find(|tag| tag.key.eq_ignore_ascii_case(name))
-            .map(|tag| tag.value.to_string())
+            .find(|tag| tag.raw.key.eq_ignore_ascii_case(name))
+            .map(|tag| tag.raw.value.to_string())
             .or_else(|| cue_sheet.as_ref()?.disc_tag(name).map(str::to_string))
     };
     let album_dir = match output_dir {
@@ -139,7 +147,7 @@ pub fn split_one_file<P: AsRef<Path> + Debug>(
         let pregap_track = Track::from_tags(
             &info,
             cue,
-            pregap.start_offset_ts,
+            pregap,
             &tags_for(cue, 0),
             &visuals,
             None,
@@ -153,7 +161,7 @@ pub fn split_one_file<P: AsRef<Path> + Debug>(
         )?;
         debug!(number = pregap_track.number, output = ?pregap_path, "Pregap");
         track_paths.push(pregap_path);
-        pregap_start_ts = Some(pregap.start_offset_ts);
+        pregap_start_ts = Some(pregap);
     }
 
     // Handle regular tracks:
@@ -236,14 +244,15 @@ impl Track {
         let tags = tags
             .iter()
             .filter_map(|tag| {
-                let tag_name = if tag.key.ends_with(&suffix) {
-                    Some(&tag.key[0..(tag.key.len() - suffix.len())])
-                } else if Self::interesting_tag(&tag.key) {
-                    Some(tag.key.as_str())
+                let key = &tag.raw.key;
+                let tag_name = if key.ends_with(&suffix) {
+                    Some(&key[0..(key.len() - suffix.len())])
+                } else if Self::interesting_tag(key) {
+                    Some(key.as_str())
                 } else {
                     None
                 };
-                tag_name.map(|key| Tag::new(tag.std_key, key, tag.value.clone()))
+                tag_name.map(|key| Tag::new_from_parts(key, tag.raw.value.clone(), tag.std.clone()))
             })
             .collect();
         let visuals = visuals.to_vec();
@@ -262,11 +271,11 @@ impl Track {
     }
 
     /// Return the tag value for a given tag name.
-    pub fn tag_value(&self, name: &str) -> Option<&Value> {
+    pub fn tag_value(&self, name: &str) -> Option<&RawValue> {
         self.tags
             .iter()
-            .find(|tag| tag.key == name)
-            .map(|found| &found.value)
+            .find(|tag| tag.raw.key == name)
+            .map(|found| &found.raw.value)
     }
 
     fn is_risky_char(c: char) -> bool {
@@ -291,16 +300,16 @@ impl Track {
     /// Return the output pathname for a track, sorted into directories by artist and album.
     pub fn pathname(&self) -> PathBuf {
         let mut buf = PathBuf::new();
-        if let Some(Value::String(artist)) = self.tag_value("ALBUMARTIST") {
+        if let Some(RawValue::String(artist)) = self.tag_value("ALBUMARTIST") {
             buf.push(Self::sanitize_pathname(artist).as_ref());
-        } else if let Some(Value::String(artist)) = self.tag_value("ARTIST") {
+        } else if let Some(RawValue::String(artist)) = self.tag_value("ARTIST") {
             buf.push(Self::sanitize_pathname(artist).as_ref());
         } else {
             buf.push("Unknown Artist");
         }
 
-        if let Some(Value::String(album)) = self.tag_value("ALBUM") {
-            if let Some(Value::String(year)) = self.tag_value("DATE") {
+        if let Some(RawValue::String(album)) = self.tag_value("ALBUM") {
+            if let Some(RawValue::String(year)) = self.tag_value("DATE") {
                 buf.push(format!("{} - {}", year, Self::sanitize_pathname(album)));
             } else {
                 buf.push(Self::sanitize_pathname(album).as_ref());
@@ -315,7 +324,7 @@ impl Track {
     /// Return the name of the output file for a track, without any directories.
     pub fn file_name(&self) -> String {
         let disc_prefix = match (self.tag_value("DISCNUMBER"), self.tag_value("TOTALDISCS")) {
-            (Some(Value::String(disc)), Some(Value::String(disc_total)))
+            (Some(RawValue::String(disc)), Some(RawValue::String(disc_total)))
                 if usize::from_str(disc_total).map(|total| total > 1) == Ok(true) =>
             {
                 if let Ok(discno) = usize::from_str(disc) {
@@ -327,7 +336,7 @@ impl Track {
             _ => None,
         };
 
-        if let Some(Value::String(title)) = self.tag_value("TITLE") {
+        if let Some(RawValue::String(title)) = self.tag_value("TITLE") {
             format!(
                 "{}{:02}.{}.flac",
                 disc_prefix.as_deref().unwrap_or(""),
@@ -360,7 +369,7 @@ impl Track {
             comments: self
                 .tags
                 .iter()
-                .map(|tag| (tag.key.to_string(), vec![tag.value.to_string()]))
+                .map(|tag| (tag.raw.key.to_string(), vec![tag.raw.value.to_string()]))
                 .collect(),
         };
         let pictures: Vec<Block> = self
@@ -371,15 +380,21 @@ impl Track {
                     picture_type: translate_visual_key(
                         visual.usage.unwrap_or(StandardVisualKey::OtherIcon),
                     ),
-                    mime_type: visual.media_type.to_string(),
+                    mime_type: visual.media_type.clone().unwrap_or_default(),
                     description: "".to_string(),
                     width: visual.dimensions.map(|s| s.width).unwrap_or(0),
                     height: visual.dimensions.map(|s| s.height).unwrap_or(0),
-                    depth: visual.bits_per_pixel.map(NonZeroU32::get).unwrap_or(0),
-                    num_colors: match visual.color_mode {
-                        Some(symphonia_core::meta::ColorMode::Discrete) => 0,
-                        Some(symphonia_core::meta::ColorMode::Indexed(n)) => n.get(),
+                    depth: match visual.color_mode {
+                        Some(ColorMode::Direct(model)) => model.bits_per_pixel(),
+                        Some(ColorMode::Indexed(palette)) => palette.bits_per_pixel.get().into(),
                         None => 0,
+                    },
+                    num_colors: match visual.color_mode {
+                        // The size of the palette; the image may not use all of it.
+                        Some(ColorMode::Indexed(palette)) => {
+                            1 << palette.bits_per_pixel.get().min(31)
+                        }
+                        _ => 0,
                     },
                     data: visual.data.to_vec(),
                 })
@@ -426,10 +441,11 @@ impl Track {
         loop {
             let packet = from
                 .next_packet()
+                .and_then(|packet| packet.ok_or(Error::IoError(ErrorKind::UnexpectedEof.into())))
                 .with_context(|| format!("last end: {:?} vs {:?}", last_end, self.end_ts))?;
 
-            let ts = packet.ts;
-            let dur = packet.dur;
+            let ts: u64 = packet.pts.get().try_into().context("negative timestamp")?;
+            let dur = packet.dur.get();
             ma::assert_ge!(
                 ts,
                 self.start_ts,
@@ -499,6 +515,7 @@ fn translate_visual_key(key: StandardVisualKey) -> PictureType {
         StandardVisualKey::Illustration => Illustration,
         StandardVisualKey::BandArtistLogo => BandLogo,
         StandardVisualKey::PublisherStudioLogo => PublisherLogo,
+        _ => Other,
     }
 }
 
@@ -524,7 +541,7 @@ impl OffsetFrame {
         let mut frame_reader = packet.as_buf_reader();
         let mut header_crc = Crc8Ccitt::new(0);
         let mut footer_crc = Crc16Ansi::new(0);
-        let mut frame_out = Vec::with_capacity(packet.buf().len());
+        let mut frame_out = Vec::with_capacity(packet.data.len());
 
         // FLAC frame magic number / reserved bits
         let sync = frame_reader.read_be_u16().context("reading frame sync")?;

@@ -9,5 +9,3 @@ the original project.
 
 To report a security problem, [open an issue](../../issues) that asks for a
 private way to get in touch. Leave out any details of the problem.
-
-All contributors must follow the [Code of Conduct](CoC.md).

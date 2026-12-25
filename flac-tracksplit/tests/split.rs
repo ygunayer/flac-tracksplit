@@ -117,6 +117,22 @@ fn external_and_embedded_cue_split_alike() {
 }
 
 #[test]
+fn embedded_track_numbers_are_kept() {
+    let dir = test_dir("track_numbers");
+    let flac = dir.join("in.flac");
+    // The sheet doesn't have to start at track 1, or be without gaps.
+    let sheet = embedded_cue(&[(3, 0, &[0]), (7, 5880, &[0])]);
+    write_flac(&flac, &[("TITLE[7]", "Seven")], Some(sheet));
+    let base = OutputDir::Base(dir);
+    let names: Vec<_> = split_one_file(&flac, &base, 0, None)
+        .unwrap()
+        .iter()
+        .map(|path| path.file_name().unwrap().to_owned())
+        .collect();
+    assert_eq!(names, ["03.flac", "07.Seven.flac"]);
+}
+
+#[test]
 fn no_cue_at_all() {
     let dir = test_dir("no_cue");
     let flac = dir.join("in.flac");

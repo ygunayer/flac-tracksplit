@@ -1,11 +1,59 @@
-//! Parsing of external (textual) CUE sheet files.
+//! Reading of CUE sheets, both embedded ones and external (textual) files.
 
 use anyhow::{Context, bail, ensure};
-use std::path::Path;
-use symphonia_core::{
-    formats::{Cue, CuePoint},
-    meta::{Tag, Value},
+use std::{
+    fs::File,
+    io::{BufReader, Read},
+    path::Path,
 };
+use symphonia_core::meta::Tag;
+
+/// A track in a CUE sheet. All positions are in samples.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cue {
+    /// The track's number.
+    pub index: u32,
+    /// Where the track starts in the file.
+    pub start_ts: u64,
+    /// The offsets of the track's index points, relative to its start.
+    pub points: Vec<u64>,
+}
+
+/// Read the CUE sheet embedded in a FLAC file. Returns no tracks if there is none.
+///
+/// Symphonia parses these too, but doesn't expose the track numbers.
+pub(crate) fn read_embedded(path: &Path) -> anyhow::Result<Vec<Cue>> {
+    const CUESHEET_BLOCK: u8 = 5;
+
+    let mut file = BufReader::new(File::open(path)?);
+    let mut marker = [0; 4];
+    file.read_exact(&mut marker)?;
+    ensure!(&marker == b"fLaC", "not a FLAC file");
+    loop {
+        let mut header = [0; 4];
+        file.read_exact(&mut header)?;
+        let [kind, length @ ..] = header;
+        let length = u32::from_be_bytes([0, length[0], length[1], length[2]]);
+        if kind & 0x7f == CUESHEET_BLOCK {
+            let mut bytes = vec![0; length as usize];
+            file.read_exact(&mut bytes)?;
+            let sheet = metaflac::block::CueSheet::from_bytes(&bytes)?;
+            return Ok(sheet
+                .tracks
+                .iter()
+                .map(|track| Cue {
+                    index: track.number.into(),
+                    start_ts: track.offset,
+                    points: track.indices.iter().map(|index| index.offset).collect(),
+                })
+                .collect());
+        }
+        if kind & 0x80 != 0 {
+            return Ok(vec![]); // That was the last metadata block.
+        }
+        file.seek_relative(length.into())?;
+    }
+}
 
 /// The number of CD frames ("sectors") per second, the unit of CUE sheet time stamps.
 const FRAMES_PER_SECOND: u64 = 75;
@@ -149,10 +197,6 @@ impl CueSheet {
     /// track gets a second point only if there is audio in its pregap.
     pub(crate) fn to_cues(&self, sample_rate: u32, total_samples: u64) -> anyhow::Result<Vec<Cue>> {
         let to_samples = |frames: u64| frames * u64::from(sample_rate) / FRAMES_PER_SECOND;
-        let point = |start_offset_ts| CuePoint {
-            start_offset_ts,
-            tags: vec![],
-        };
         self.tracks
             .iter()
             .enumerate()
@@ -164,14 +208,13 @@ impl CueSheet {
                     track.number
                 );
                 let (start_ts, points) = match track.pregap.map(to_samples) {
-                    Some(_) if i == 0 && start > 0 => (0, vec![point(0), point(start)]),
-                    Some(pregap) => (pregap, vec![point(0)]),
-                    None => (start, vec![point(0)]),
+                    Some(_) if i == 0 && start > 0 => (0, vec![0, start]),
+                    Some(pregap) => (pregap, vec![0]),
+                    None => (start, vec![0]),
                 };
                 Ok(Cue {
                     index: track.number,
                     start_ts,
-                    tags: vec![],
                     points,
                 })
             })
@@ -193,14 +236,15 @@ impl CueSheet {
     /// file's tags for the whole file. The CUE sheet's whole-disc tags are
     /// only used if the FLAC file has no such tag.
     pub(crate) fn add_tags(&self, cue_index: u32, output_number: u32, tags: &mut Vec<Tag>) {
-        let has = |tags: &[Tag], name: &str| tags.iter().any(|t| t.key.eq_ignore_ascii_case(name));
+        let has =
+            |tags: &[Tag], name: &str| tags.iter().any(|t| t.raw.key.eq_ignore_ascii_case(name));
         let number = ("TRACKNUMBER", output_number.to_string());
         let track = self.tracks.iter().find(|track| track.number == cue_index);
         for (name, value) in track.iter().flat_map(|t| &t.tags).chain([&number]) {
             // Drop the whole file's tag, or it would compete with the track's own.
-            tags.retain(|tag| !tag.key.eq_ignore_ascii_case(name));
+            tags.retain(|tag| !tag.raw.key.eq_ignore_ascii_case(name));
             if !has(tags, &format!("{name}[{cue_index}]")) {
-                tags.push(Tag::new(None, name, Value::from(value.as_str())));
+                tags.push(Tag::new_from_parts(name.to_string(), value.as_str(), None));
             }
         }
         for (name, value) in &self.tags {
@@ -208,7 +252,7 @@ impl CueSheet {
             let artist = (*name == "ALBUMARTIST").then_some("ARTIST");
             for name in [*name].into_iter().chain(artist) {
                 if !has(tags, name) && !has(tags, &format!("{name}[{cue_index}]")) {
-                    tags.push(Tag::new(None, name, Value::from(value.as_str())));
+                    tags.push(Tag::new_from_parts(name.to_string(), value.as_str(), None));
                 }
             }
         }
@@ -270,12 +314,12 @@ FILE \"disc.wav\" WAVE\r
     fn tags_for(sheet: &CueSheet, track: u32, existing: &[(&str, &str)]) -> Vec<(String, String)> {
         let mut tags = existing
             .iter()
-            .map(|(k, v)| Tag::new(None, k, Value::from(*v)))
+            .map(|(k, v)| Tag::new_from_parts(*k, *v, None))
             .collect();
         sheet.add_tags(track, track, &mut tags);
         let mut tags: Vec<_> = tags
             .into_iter()
-            .map(|t| (t.key, t.value.to_string()))
+            .map(|t| (t.raw.key, t.raw.value.to_string()))
             .collect();
         tags.sort();
         tags
@@ -295,10 +339,7 @@ FILE \"disc.wav\" WAVE\r
             .unwrap();
         let summary: Vec<_> = cues
             .iter()
-            .map(|c| {
-                let points: Vec<_> = c.points.iter().map(|p| p.start_offset_ts).collect();
-                (c.index, c.start_ts, points)
-            })
+            .map(|c| (c.index, c.start_ts, c.points.clone()))
             .collect();
         assert_eq!(summary, [(1, 0, vec![0, 44100]), (2, 88200, vec![0])]);
     }
