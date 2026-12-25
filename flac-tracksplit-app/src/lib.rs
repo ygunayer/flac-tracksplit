@@ -13,4 +13,4 @@ pub use app::{Action, App};
 pub use settings::Settings;
 
 /// The title of the app's window.
-pub const TITLE: &str = "flac-tracksplit (unofficial fork)";
+pub const TITLE: &str = "flac-tracksplit";

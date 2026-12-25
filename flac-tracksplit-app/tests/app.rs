@@ -24,6 +24,8 @@ type Window = Harness<'static, (App, Vec<Action>)>;
 fn window() -> Window {
     let mut window = Harness::builder()
         .with_size(egui::vec2(720.0, 740.0))
+        // Reading a CUE sheet with the wrong encoding results in some.
+        .allow_missing_glyphs()
         .build_ui_state(
             |ui, (app, actions): &mut (App, Vec<Action>)| actions.extend(app.show(ui)),
             Default::default(),
@@ -310,23 +312,23 @@ fn choose_the_encoding() {
     let dir = test_dir("app_encoding");
     let flac = dir.join("in.flac");
     write_flac(&flac, TAGS, None);
-    let cue = CUE.replace("One", "Группа крови");
+    let cue = CUE.replace("One", "Первая песня");
     let (bytes, ..) = encoding_rs::WINDOWS_1251.encode(&cue);
     fs::write(dir.join("in.cue"), bytes).unwrap();
     let mut window = window();
     drop_files(&mut window, &[&flac]);
-    assert_sees(&window, &["Группа крови"]);
+    assert_sees(&window, &["Первая песня"]);
     // The menu shows its value rather than a label.
     window.get_by_value("Cyrillic").click();
     window.run();
     click(&mut window, "Greek");
     window.run();
-    assert!(!sees(&window, "Группа крови"));
+    assert!(!sees(&window, "Первая песня"));
     window.get_by_value("Greek").click();
     window.run();
     click(&mut window, "Cyrillic");
     window.run();
-    assert_sees(&window, &["Группа крови"]);
+    assert_sees(&window, &["Первая песня"]);
 }
 
 #[test]
@@ -367,4 +369,26 @@ fn change_the_settings() {
     assert_sees(&window, &["Appearance"]);
     click(&mut window, "Settings");
     assert!(!sees(&window, "Appearance"));
+}
+
+#[test]
+fn corners() {
+    let dir = test_dir("app_corners");
+    let flac = dir.join("in.flac");
+    write_flac(&flac, TAGS, Some(embedded_cue(&[(1, 0, &[0])])));
+    let mut window = window();
+    drop_files(&mut window, &[&flac]);
+    let center = |label| window.get_by_label(label).rect().center();
+    let version = concat!("v", env!("CARGO_PKG_VERSION"));
+    for (label, right, bottom) in [
+        ("flac-tracksplit", false, false),
+        ("Settings", true, false),
+        (version, false, true),
+        ("Split", true, true),
+    ] {
+        let position = center(label);
+        let (x, y) = (position.x / 720.0, position.y / 740.0);
+        assert!(if right { x > 0.85 } else { x < 0.15 }, "{label}: {x}");
+        assert!(if bottom { y > 0.9 } else { y < 0.1 }, "{label}: {y}");
+    }
 }

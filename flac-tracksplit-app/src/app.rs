@@ -192,6 +192,19 @@ impl App {
         let mut action = None;
         let margin =
             egui::Frame::central_panel(ui.style()).inner_margin(2.0 * ui.spacing().item_spacing.x);
+        egui::Panel::top("header").frame(margin).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(big_button_size(ui).y);
+                ui.strong(crate::TITLE);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.show_settings_button(ui);
+                });
+            });
+        });
+        egui::Panel::bottom("footer")
+            .frame(margin)
+            .show_separator_line(false)
+            .show(ui, |ui| self.show_footer(ui, &mut action));
         if self.album.is_some() {
             egui::Panel::top("input")
                 .frame(margin)
@@ -203,14 +216,6 @@ impl App {
                 .frame(margin)
                 .show(ui, |ui| self.show_info(ui));
         } else {
-            egui::Panel::bottom("settings")
-                .frame(margin)
-                .show_separator_line(false)
-                .show(ui, |ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        self.show_settings_button(ui);
-                    });
-                });
             egui::CentralPanel::default()
                 .frame(margin)
                 .show(ui, |ui| self.show_empty(ui, &mut action));
@@ -404,14 +409,12 @@ impl App {
             self.update_output();
         }
 
-        let can_split = match (&self.album, &self.output) {
+        match (&self.album, &self.output) {
             (Some(album), _) if !album.has_cue_sheet() => {
                 ui.label("Splitting needs a CUE sheet, which says where the tracks start.");
-                false
             }
             (_, Err(error)) => {
                 ui.colored_label(ui.visuals().error_fg_color, error);
-                false
             }
             (_, Ok(tracks)) => {
                 if let Some(first) = tracks.first() {
@@ -433,22 +436,24 @@ impl App {
                         },
                     );
                 }
-                !tracks.is_empty()
             }
-        };
-        ui.add_space(ui.spacing().item_spacing.y / 2.0);
-
+        }
         if let Progress::Failed(error) = &self.progress {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
+    }
+
+    /// Show the version on the left, and the button to split on the right.
+    fn show_footer(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
         let mut start = false;
         ui.horizontal(|ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                self.show_settings_button(ui);
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    start = self.show_progress(ui, can_split, action);
+            ui.set_min_height(big_button_size(ui).y);
+            ui.weak(concat!("v", env!("CARGO_PKG_VERSION")));
+            if self.album.is_some() {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    start = self.show_progress(ui, action);
                 });
-            });
+            }
         });
         if start {
             self.start();
@@ -457,7 +462,7 @@ impl App {
     }
 
     /// Show the button to split, or how that's going. Returns whether to start.
-    fn show_progress(&self, ui: &mut Ui, can_split: bool, action: &mut Option<Action>) -> bool {
+    fn show_progress(&self, ui: &mut Ui, action: &mut Option<Action>) -> bool {
         match &self.progress {
             Progress::Splitting(split) => {
                 let done = split.done();
@@ -483,6 +488,7 @@ impl App {
                 let button = egui::Button::new(RichText::new("Split").strong())
                     .min_size(big_button_size(ui))
                     .fill(ui.visuals().selection.bg_fill);
+                let can_split = self.output.as_ref().is_ok_and(|tracks| !tracks.is_empty());
                 ui.add_enabled(can_split, button).clicked()
             }
         }
@@ -496,7 +502,7 @@ impl App {
         draw_cog(ui.painter(), button.rect.center(), 0.24 * height, color);
         set_accessible_name(ui, button.id, "Settings");
         egui::Popup::from_toggle_button_response(&button)
-            .align(egui::RectAlign::TOP_END)
+            .align(egui::RectAlign::BOTTOM_END)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .width(280.0)
             .gap(6.0)

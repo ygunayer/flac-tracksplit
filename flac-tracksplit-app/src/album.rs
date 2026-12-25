@@ -200,19 +200,19 @@ mod test {
     fn other_encodings_are_guessed_unless_chosen() {
         for (text, encoding) in [
             (
-                "PERFORMER \"Björk\"\nTITLE \"Jóga, þú og ég\"",
+                "PERFORMER \"Þórður Dæmi\"\nTITLE \"Lagið, þú og ég\"",
                 encoding_rs::WINDOWS_1252,
             ),
             (
-                "PERFORMER \"Кино\"\nTITLE \"Группа крови\"",
+                "PERFORMER \"Пример\"\nTITLE \"Первая песня\"",
                 encoding_rs::WINDOWS_1251,
             ),
             (
-                "PERFORMER \"椎名林檎\"\nTITLE \"無罪モラトリアム\"",
+                "PERFORMER \"架空の歌手\"\nTITLE \"最初のアルバム\"",
                 encoding_rs::SHIFT_JIS,
             ),
             (
-                "PERFORMER \"Barış Manço\"\nTITLE \"Dağlar Dağlar\"\nTITLE \"Gülpembe şarkısı\"",
+                "PERFORMER \"Örnek Sanatçı\"\nTITLE \"Birinci Şarkı\"\nTITLE \"İkinci şarkının adı\"",
                 encoding_rs::WINDOWS_1254,
             ),
         ] {
