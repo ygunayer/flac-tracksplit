@@ -1,5 +1,9 @@
 # Thanks for contributing to this project!
 
+This is an unofficial fork of [flac-tracksplit](https://github.com/boinkor-net/flac-tracksplit)
+by Andreas Fuchs. Please send anything about this fork's changes here, and
+not to the original project.
+
 I'm completely thrilled that you find this project useful enough to
 spend your time on!
 
@@ -14,9 +18,10 @@ version 1.4. See [CoC.md](CoC.md) for the full text.
 Feel free to:
 
 * [Report issues](../../issues)
-* [Send me a pull request](../../pulls) or
-* Just get in touch with me: asf@boinkor.net!
+* [Send me a pull request](../../pulls)
 
 ## Found a security issue?
 
-If you find a bug in this program that might be security-relevant, feel free to reach out to [the author](mailto:asf@boinkor.net) with an encrypted message. You can find the most current OpenPGP keys (and other encrypted contact methods) on [keybase](https://keybase.io/asf)!
+If you find a bug in this fork that might be security-relevant, please
+[open an issue](../../issues) that asks for a private way to get in touch,
+without including any details of the problem.

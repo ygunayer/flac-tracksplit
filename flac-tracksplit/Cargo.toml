@@ -8,7 +8,7 @@ repository = "https://github.com/ygunayer/flac-tracksplit"
 # The crate on crates.io belongs to the original project.
 publish = false
 readme = "../README.md"
-description = "Split FLAC+CUE (embedded or external) into multiple tracks"
+description = "Unofficial fork: Split FLAC+CUE (embedded or external) into multiple tracks"
 
 [[bin]]
 name = "flac-tracksplit"

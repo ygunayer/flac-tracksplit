@@ -1,6 +1,14 @@
+# `flac-tracksplit` - a tool for splitting whole-disc FLAC files with CUE sheets up into multiple tracks (unofficial fork)
+
+> **This is an unofficial fork** of [flac-tracksplit](https://github.com/boinkor-net/flac-tracksplit) by Andreas Fuchs, who designed and wrote the tool. If you only need to split files with embedded CUE sheets, please use the original.
+>
+> This fork adds external CUE sheets, output directory patterns and prebuilt binaries. These changes were written with AI assistance and haven't been reviewed or endorsed by the original author. Please [report problems with this fork here](https://github.com/ygunayer/flac-tracksplit/issues), not to the original project.
+
 [![CI](https://github.com/ygunayer/flac-tracksplit/actions/workflows/ci.yml/badge.svg)](https://github.com/ygunayer/flac-tracksplit/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/ygunayer/flac-tracksplit)](https://github.com/ygunayer/flac-tracksplit/releases/latest)
 
-# `flac-tracksplit` - a tool for splitting whole-disc FLAC files with CUE sheets up into multiple tracks
+## Background
+
+*This section and "Future Work" are from the original README, in the words of its author, Andreas Fuchs.*
 
 Say you were impressed by the conceptual purity of representing a *whole CD* as a single losslessly-compressed FLAC file, for archival purposes, say 11 years ago. You sunk a ton of time into ripping these CDs, dedicated a ton of storage space to them and also ensured that all the CDs you have are accurately represented as MusicBrainz releases and have perfect metadata, and all that.
 
@@ -14,7 +22,7 @@ So maybe this tool can help.
 
 ## Installation
 
-This is a fork of [antifuchs/flac-tracksplit](https://github.com/antifuchs/flac-tracksplit) that adds support for external CUE sheets and output directory patterns. Download the latest version for your system:
+Download the latest version of this fork for your system:
 
 | System | Download |
 | --- | --- |
@@ -26,7 +34,7 @@ This is a fork of [antifuchs/flac-tracksplit](https://github.com/antifuchs/flac-
 
 Unpack the archive and run `flac-tracksplit` from a terminal. The binaries aren't signed, so Windows and macOS may warn about them; on macOS, `xattr -d com.apple.quarantine flac-tracksplit` allows it to run. Checksums are in `SHA256SUMS` on the [releases page](https://github.com/ygunayer/flac-tracksplit/releases).
 
-Or build it from source with [Rust](https://rustup.rs/): `cargo install --git https://github.com/ygunayer/flac-tracksplit`. The `flac-tracksplit` crate on crates.io is the original version, without this fork's features.
+Or build it from source with [Rust](https://rustup.rs/): `cargo install --git https://github.com/ygunayer/flac-tracksplit`. The `flac-tracksplit` crate on crates.io is the original version, without this fork's changes.
 
 ## Usage
 

@@ -88,12 +88,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd dist && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
-          # Use this version's section of the changelog as the release notes:
+          # The release notes are this version's section of the changelog:
           awk -v version="[${GITHUB_REF_NAME#v}]" '
             /^## / { found = index($0, version) > 0; next }
             found
-          ' flac-tracksplit/CHANGELOG.md > notes.md
-          grep -q . notes.md
+          ' flac-tracksplit/CHANGELOG.md > changes.md
+          grep -q . changes.md
+          cat .github/FORK_NOTICE.md changes.md > notes.md
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$GITHUB_REF_NAME" --notes-file notes.md
