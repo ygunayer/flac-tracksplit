@@ -1,13 +1,14 @@
 [package]
 edition = '2024'
 name = "flac-tracksplit"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Andreas Fuchs <asf@boinkor.net>"]
 license = "MIT"
-repository = "https://github.com/antifuchs/flac-tracksplit"
+repository = "https://github.com/ygunayer/flac-tracksplit"
+# The crate on crates.io belongs to the original project.
+publish = false
 readme = "../README.md"
-description = "Split FLAC+CUE (embedded) into multiple tracks"
-documentation = "https://docs.rs/flac-tracksplit"
+description = "Split FLAC+CUE (embedded or external) into multiple tracks"
 
 [[bin]]
 name = "flac-tracksplit"
