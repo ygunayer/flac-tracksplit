@@ -37,17 +37,18 @@ jobs:
         shell: bash
     env:
       TARGET: ${{ matrix.target }}
+      # Don't require the Visual C++ runtime to be installed.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v7
       - name: Check that the tag matches the crate's version
         if: github.ref_type == 'tag'
         run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" flac-tracksplit/Cargo.toml
       - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - name: Test
+        run: cargo test --locked --release --target "$TARGET"
       - name: Build
         run: cargo build --locked --release --target "$TARGET"
-        env:
-          # Don't require the Visual C++ runtime to be installed.
-          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
       - name: Check that it runs
         run: target/$TARGET/release/flac-tracksplit --version
       - name: Package
