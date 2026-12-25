@@ -1,7 +1,7 @@
 [package]
 edition = '2024'
 name = "flac-tracksplit"
-version = "0.2.0"
+version = "0.3.0"
 authors = ["Andreas Fuchs <asf@boinkor.net>"]
 license = "MIT"
 repository = "https://github.com/ygunayer/flac-tracksplit"

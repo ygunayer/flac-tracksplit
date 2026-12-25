@@ -4,6 +4,8 @@
 
 ## [Unreleased] - ReleaseDate
 
+## [[0.3.0](https://github.com/ygunayer/flac-tracksplit/releases/tag/v0.3.0)] - 2026-12-25
+
 * Updated all dependencies, including Symphonia to 0.6. In the library,
   tags and pictures now use Symphonia 0.6's types, and `Track::from_tags`
   takes this crate's own `Cue` type.
