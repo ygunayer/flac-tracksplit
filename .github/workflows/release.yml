@@ -1,0 +1,100 @@
+# Builds binaries for all supported platforms.
+#
+# Pushing a tag like v1.2.3 publishes them as a GitHub release. Running the
+# workflow by hand only builds them, as a way to try out changes.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The musl builds are static, so they work on any Linux distribution.
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin, cross: true }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the crate's version
+        if: github.ref_type == 'tag'
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" flac-tracksplit/Cargo.toml
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - name: Build
+        run: cargo build --locked --release --target "$TARGET"
+        env:
+          # Don't require the Visual C++ runtime to be installed.
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      - name: Check that it runs
+        if: ${{ !matrix.cross }}
+        run: target/$TARGET/release/flac-tracksplit --version
+      - name: Package
+        run: |
+          name="flac-tracksplit-$TARGET"
+          mkdir "$name"
+          cp README.md LICENSE.txt "$name"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "target/$TARGET/release/flac-tracksplit.exe" "$name"
+            7z a "$name.zip" "$name"
+          else
+            cp "target/$TARGET/release/flac-tracksplit" "$name"
+            tar -czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flac-tracksplit-${{ matrix.target }}
+          path: |
+            flac-tracksplit-*.zip
+            flac-tracksplit-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    if: github.ref_type == 'tag'
+    needs: [ci, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          # Use this version's section of the changelog as the release notes:
+          awk -v version="[${GITHUB_REF_NAME#v}]" '
+            /^## / { found = index($0, version) > 0; next }
+            found
+          ' flac-tracksplit/CHANGELOG.md > notes.md
+          grep -q . notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md

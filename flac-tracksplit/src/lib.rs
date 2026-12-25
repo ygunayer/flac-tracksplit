@@ -671,7 +671,7 @@ fn utf8_decode_be_u64<B: symphonia_core::io::ReadBytes>(src: &mut B) -> anyhow::
 fn utf8_encode_be_u64(input: u64) -> anyhow::Result<Vec<u8>> {
     let mut number = input;
     let start_mask: u8 = match number.leading_zeros() {
-        57..=64 => return Ok(vec![number.truncate()]),
+        57..=64 => return Ok(vec![Truncate::truncate(number)]),
         53..=56 => 0b1100_0000,
         48..=52 => 0b1110_0000,
         44..=47 => 0b1111_0000,
@@ -698,12 +698,12 @@ fn utf8_encode_be_u64(input: u64) -> anyhow::Result<Vec<u8>> {
     let mut val = vec![0; len];
     let mut posn = len - 1;
     while posn > 0 {
-        let byte: u8 = number.truncate();
+        let byte: u8 = Truncate::truncate(number);
         val[posn] = (byte & 0x3f) | 0b10000000;
         number >>= 6;
         posn -= 1;
     }
-    let byte: u8 = number.truncate();
+    let byte: u8 = Truncate::truncate(number);
     val[0] = byte | start_mask;
     debug_assert_eq!(
         0,
