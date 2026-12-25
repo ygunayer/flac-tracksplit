@@ -165,3 +165,25 @@ fn pattern_with_embedded_cue() {
     assert!(error.to_string().contains("{album_artist}"), "{error}");
     assert!(!dir.join("by").exists());
 }
+
+/// The tags stay in order, so splitting a file again results in identical files.
+#[test]
+fn consistent_output() {
+    let dir = test_dir("consistent_output");
+    let names = [
+        "ALBUM", "DATE", "GENRE", "ARTIST", "COMPOSER", "LABEL", "TITLE",
+    ];
+    write_flac(
+        &dir.join("in.flac"),
+        &names.map(|name| (name, name)),
+        Some(embedded_cue(&[(1, 0, &[0])])),
+    );
+    let split = |to: &str| {
+        let output_dir = OutputDir::Base(dir.join(to));
+        split_one_file(dir.join("in.flac"), &output_dir, 0, None).unwrap()
+    };
+    let (first, second) = (split("first"), split("second"));
+    assert_eq!(first.len(), 1);
+    assert_eq!(tag_names(&first[0]), tag_names(&dir.join("in.flac")));
+    assert_eq!(fs::read(&first[0]).unwrap(), fs::read(&second[0]).unwrap());
+}

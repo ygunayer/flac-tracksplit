@@ -140,7 +140,7 @@ With placeholders, each track goes directly into the directory that the pattern 
 ### Track boundaries
 
 - If a track has a pregap (`INDEX 00`), the track starts there. Otherwise it starts at `INDEX 01`.
-- Cuts can only happen between FLAC frames, so a track may end with a few milliseconds of the next one.
+- Cuts can only happen between FLAC frames, so a track may end with the beginning of the next one, usually less than 0.1 seconds of it. No audio gets lost: played in a row, the tracks contain exactly the same samples as the original file.
 - The program skips files without a CUE sheet and shows a warning.
 
 ## License

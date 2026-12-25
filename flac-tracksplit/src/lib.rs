@@ -7,7 +7,7 @@ use anyhow::{Context, bail};
 use int_conv::Truncate;
 use metaflac::{
     Block,
-    block::{Picture, PictureType, StreamInfo, VorbisComment},
+    block::{Picture, PictureType, StreamInfo},
 };
 use more_asserts as ma;
 use std::{
@@ -80,6 +80,9 @@ pub fn split_one_file<P: AsRef<Path> + Debug>(
 
 /// The track number used to identify a lead-out track on a cue sheet.
 pub const LEAD_OUT_TRACK_NUMBER: u32 = 170;
+
+/// The type of metadata block that contains tags.
+const VORBIS_COMMENT: u8 = 4;
 
 /// Metadata identifying a track in a FLAC file that has a CUE sheet.
 #[derive(Clone)]
@@ -231,6 +234,32 @@ impl Track {
         }
     }
 
+    /// Encode the tags as the contents of a
+    /// [VORBIS_COMMENT](https://xiph.org/flac/format.html#metadata_block_vorbis_comment)
+    /// block, in the order in which their names first appear.
+    fn vorbis_comment(&self) -> anyhow::Result<Vec<u8>> {
+        let mut comments: Vec<(&str, String)> = vec![];
+        for tag in &self.tags {
+            let (name, value) = (tag.raw.key.as_str(), tag.raw.value.to_string());
+            // The last tag with the same name wins.
+            match comments.iter_mut().find(|(other, _)| *other == name) {
+                Some(comment) => comment.1 = value,
+                None => comments.push((name, value)),
+            }
+        }
+        let vendor = "flac-tracksplit";
+        let mut block = vec![];
+        block.extend(u32::try_from(vendor.len())?.to_le_bytes());
+        block.extend(vendor.as_bytes());
+        block.extend(u32::try_from(comments.len())?.to_le_bytes());
+        for (name, value) in comments {
+            let comment = format!("{name}={value}");
+            block.extend(u32::try_from(comment.len())?.to_le_bytes());
+            block.extend(comment.as_bytes());
+        }
+        Ok(block)
+    }
+
     /// Write a track's
     /// [STREAM](https://xiph.org/flac/format.html#stream) metadata
     /// blocks - first STREAMINFO, then the remainder containing
@@ -243,14 +272,6 @@ impl Track {
         mut to: S,
     ) -> anyhow::Result<()> {
         to.write_all(b"fLaC")?;
-        let comment = VorbisComment {
-            vendor_string: "flac-tracksplit".to_string(),
-            comments: self
-                .tags
-                .iter()
-                .map(|tag| (tag.raw.key.to_string(), vec![tag.raw.value.to_string()]))
-                .collect(),
-        };
         let pictures: Vec<Block> = self
             .visuals
             .iter()
@@ -294,7 +315,11 @@ impl Track {
             );
         }
         streaminfo.total_samples = total_samples;
-        let headers = vec![Block::StreamInfo(streaminfo), Block::VorbisComment(comment)];
+        let headers = vec![
+            Block::StreamInfo(streaminfo),
+            // `Block::VorbisComment` would write the tags in a random order.
+            Block::Unknown((VORBIS_COMMENT, self.vorbis_comment()?)),
+        ];
         for block in headers.into_iter().chain(pictures.into_iter()) {
             block
                 .write_to(false, &mut to)

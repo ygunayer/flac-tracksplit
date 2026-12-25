@@ -4,6 +4,9 @@
 
 ## [Unreleased] - ReleaseDate
 
+* Tags are now always written in the same order as in the original file, so
+  splitting a file again results in identical files.
+
 ## [[0.4.0](https://github.com/ygunayer/flac-tracksplit/releases/tag/v0.4.0)] - 2026-12-25
 
 * Added a desktop app. Running `flac-tracksplit` without any arguments now

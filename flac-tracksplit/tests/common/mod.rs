@@ -136,3 +136,12 @@ pub fn tag(path: &Path, name: &str) -> Option<String> {
     let mut values = tag.get_vorbis(name)?;
     values.next().map(str::to_string)
 }
+
+/// Read the names of all tags of a file, in order.
+pub fn tag_names(path: &Path) -> Vec<String> {
+    let stream = MediaSourceStream::new(Box::new(File::open(path).unwrap()), Default::default());
+    let mut reader = FlacReader::try_new(stream, Default::default()).unwrap();
+    let metadata = reader.metadata();
+    let tags = &metadata.current().unwrap().media.tags;
+    tags.iter().map(|tag| tag.raw.key.clone()).collect()
+}
