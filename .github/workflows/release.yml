@@ -50,8 +50,6 @@ jobs:
         run: cargo test --locked --release --target "$TARGET"
       - name: Build
         run: cargo build --locked --release --target "$TARGET"
-      - name: Check that it runs
-        run: target/$TARGET/release/flac-tracksplit --version
       - name: Package
         run: |
           name="flac-tracksplit-$TARGET"
@@ -64,6 +62,10 @@ jobs:
             cp "target/$TARGET/release/flac-tracksplit" "$name"
             tar -czf "$name.tar.gz" "$name"
           fi
+      - name: Check that it runs without any other files
+        run: |
+          cp "flac-tracksplit-$TARGET"/flac-tracksplit* "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP" && ./flac-tracksplit --version
       - uses: actions/upload-artifact@v7
         with:
           name: flac-tracksplit-${{ matrix.target }}

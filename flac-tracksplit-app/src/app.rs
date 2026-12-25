@@ -2,6 +2,7 @@
 
 use crate::{
     album::{Album, CueFile, ENCODINGS, display_name, has_extension},
+    settings::Settings,
     split::Split,
 };
 use eframe::egui::{self, Align, Color32, Layout, RichText, Ui};
@@ -38,6 +39,7 @@ pub struct App {
     /// How many of the tracks to write exist already.
     existing: usize,
     progress: Progress,
+    settings: Settings,
 }
 
 enum Progress {
@@ -58,35 +60,24 @@ impl Default for App {
             output: Ok(vec![]),
             existing: 0,
             progress: Progress::Idle,
+            settings: Settings::default(),
         }
     }
 }
 
-/// Make text and spacing larger than egui's compact defaults.
-pub fn set_style(ctx: &egui::Context) {
-    use egui::{FontFamily::Monospace, FontId, TextStyle, vec2};
-    ctx.all_styles_mut(|style| {
-        style.text_styles = [
-            (TextStyle::Heading, FontId::proportional(26.0)),
-            (TextStyle::Body, FontId::proportional(17.0)),
-            (TextStyle::Button, FontId::proportional(17.0)),
-            (TextStyle::Small, FontId::proportional(15.0)),
-            (TextStyle::Monospace, FontId::new(16.0, Monospace)),
-        ]
-        .into();
-        style.spacing.item_spacing = vec2(12.0, 12.0);
-        style.spacing.button_padding = vec2(14.0, 7.0);
-        style.spacing.interact_size.y = 34.0;
-        style.spacing.combo_width = 200.0;
-        // The default text colors have little contrast.
-        style.visuals.widgets.noninteractive.fg_stroke.color = match style.visuals.dark_mode {
-            true => Color32::from_gray(215),
-            false => Color32::from_gray(35),
-        };
-    });
-}
-
 impl App {
+    /// Make an app that looks as set. Its context needs to have the settings applied to it.
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            settings,
+            ..Default::default()
+        }
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
     /// Use files that were dropped or chosen: a FLAC file, a CUE sheet, or both.
     pub fn open_files(&mut self, paths: &[PathBuf]) {
         if paths.is_empty() || self.is_splitting() {
@@ -199,7 +190,8 @@ impl App {
         self.open_files(&dropped);
 
         let mut action = None;
-        let margin = egui::Frame::central_panel(ui.style()).inner_margin(20.0);
+        let margin =
+            egui::Frame::central_panel(ui.style()).inner_margin(2.0 * ui.spacing().item_spacing.x);
         if self.album.is_some() {
             egui::Panel::top("input")
                 .frame(margin)
@@ -211,6 +203,14 @@ impl App {
                 .frame(margin)
                 .show(ui, |ui| self.show_info(ui));
         } else {
+            egui::Panel::bottom("settings")
+                .frame(margin)
+                .show_separator_line(false)
+                .show(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        self.show_settings_button(ui);
+                    });
+                });
             egui::CentralPanel::default()
                 .frame(margin)
                 .show(ui, |ui| self.show_empty(ui, &mut action));
@@ -234,11 +234,11 @@ impl App {
                     ui.label(format!("It will be split by {}.", display_name(&cue.path)));
                 }
             }
-            ui.add_space(20.0);
+            ui.add_space(ui.spacing().item_spacing.y);
             if ui.button("Choose FLAC file…").clicked() {
                 *action = Some(Action::ChooseFlac);
             }
-            ui.add_space(20.0);
+            ui.add_space(ui.spacing().item_spacing.y);
             self.show_input_error(ui);
         });
     }
@@ -333,13 +333,13 @@ impl App {
             line.push(duration(seconds));
         }
         ui.add(egui::Label::new(line.join("  ·  ")).truncate());
-        ui.add_space(10.0);
+        ui.add_space(ui.spacing().item_spacing.y / 2.0);
 
         let album_artist = album.detail(Placeholder::Artist);
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
+                ui.spacing_mut().item_spacing.y /= 4.0;
                 for track in &album.tracks {
                     let value = |name| track.track.tag_value(name).map(ToString::to_string);
                     let mut title = value("TITLE").unwrap_or("Untitled".into());
@@ -391,7 +391,7 @@ impl App {
                     }
                 }
                 let edit = egui::TextEdit::singleline(&mut self.folder)
-                    .margin(egui::Margin::symmetric(10, 7))
+                    .margin(ui.spacing().button_padding)
                     .id(id)
                     .hint_text("Leave empty to not create a folder")
                     .desired_width(ui.available_width());
@@ -436,58 +436,111 @@ impl App {
                 !tracks.is_empty()
             }
         };
-        ui.add_space(10.0);
+        ui.add_space(ui.spacing().item_spacing.y / 2.0);
 
-        let mut start = false;
-        match &self.progress {
-            Progress::Splitting(split) => {
-                let done = split.done();
-                ui.add(
-                    egui::ProgressBar::new(done as f32 / split.total.max(1) as f32)
-                        .desired_height(44.0)
-                        .text(format!("{done} of {} tracks", split.total)),
-                );
-            }
-            Progress::Done { tracks, folder } => {
-                ui.horizontal(|ui| {
-                    if ui.add(big_button("Open folder")).clicked() {
-                        *action = Some(Action::OpenFolder(folder.clone()));
-                    }
-                    ui.label(match tracks {
-                        1 => "Done, 1 track saved.".into(),
-                        n => format!("Done, {n} tracks saved."),
-                    });
-                });
-            }
-            Progress::Idle | Progress::Failed(_) => {
-                if let Progress::Failed(error) = &self.progress {
-                    ui.colored_label(ui.visuals().error_fg_color, error);
-                }
-                let button = big_button("Split").fill(ui.visuals().selection.bg_fill);
-                ui.horizontal(|ui| start = ui.add_enabled(can_split, button).clicked());
-            }
+        if let Progress::Failed(error) = &self.progress {
+            ui.colored_label(ui.visuals().error_fg_color, error);
         }
+        let mut start = false;
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                self.show_settings_button(ui);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    start = self.show_progress(ui, can_split, action);
+                });
+            });
+        });
         if start {
             self.start();
             ui.ctx().request_repaint();
         }
     }
+
+    /// Show the button to split, or how that's going. Returns whether to start.
+    fn show_progress(&self, ui: &mut Ui, can_split: bool, action: &mut Option<Action>) -> bool {
+        match &self.progress {
+            Progress::Splitting(split) => {
+                let done = split.done();
+                ui.add(
+                    egui::ProgressBar::new(done as f32 / split.total.max(1) as f32)
+                        .desired_height(big_button_size(ui).y)
+                        .text(format!("{done} of {} tracks", split.total)),
+                );
+                false
+            }
+            Progress::Done { tracks, folder } => {
+                let button = egui::Button::new("Open folder").min_size(big_button_size(ui));
+                if ui.add(button).clicked() {
+                    *action = Some(Action::OpenFolder(folder.clone()));
+                }
+                ui.label(match tracks {
+                    1 => "Done, 1 track saved.".into(),
+                    n => format!("Done, {n} tracks saved."),
+                });
+                false
+            }
+            Progress::Idle | Progress::Failed(_) => {
+                let button = egui::Button::new(RichText::new("Split").strong())
+                    .min_size(big_button_size(ui))
+                    .fill(ui.visuals().selection.bg_fill);
+                ui.add_enabled(can_split, button).clicked()
+            }
+        }
+    }
+
+    fn show_settings_button(&mut self, ui: &mut Ui) {
+        let height = big_button_size(ui).y;
+        let button = egui::Button::new("").min_size(egui::vec2(height, height));
+        let button = ui.add(button).on_hover_text("Settings");
+        let color = ui.style().interact(&button).text_color();
+        draw_cog(ui.painter(), button.rect.center(), 0.24 * height, color);
+        set_accessible_name(ui, button.id, "Settings");
+        egui::Popup::from_toggle_button_response(&button)
+            .align(egui::RectAlign::TOP_END)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .width(280.0)
+            .gap(6.0)
+            .show(|ui| {
+                egui::Frame::new()
+                    .inner_margin(8.0)
+                    .show(ui, |ui| self.settings.show(ui));
+            });
+    }
+}
+
+/// Draw a cog wheel, which egui's fonts don't have.
+fn draw_cog(painter: &egui::Painter, center: egui::Pos2, radius: f32, color: Color32) {
+    const TEETH: u8 = 8;
+    painter.circle_stroke(center, 0.62 * radius, (0.42 * radius, color));
+    for tooth in 0..TEETH {
+        let angle = std::f32::consts::TAU * f32::from(tooth) / f32::from(TEETH);
+        let direction = egui::Vec2::angled(angle);
+        let ends = [
+            center + 0.75 * radius * direction,
+            center + 1.2 * radius * direction,
+        ];
+        painter.line_segment(ends, (0.38 * radius, color));
+    }
+}
+
+fn text_size(ui: &Ui) -> f32 {
+    egui::TextStyle::Body.resolve(ui.style()).size
 }
 
 /// Name a widget that has no text of its own, for screen readers.
-fn set_accessible_name(ui: &Ui, id: egui::Id, name: &str) {
+pub(crate) fn set_accessible_name(ui: &Ui, id: egui::Id, name: &str) {
     ui.ctx()
         .accesskit_node_builder(id, |node| node.set_label(name));
 }
 
-fn big_button(text: &str) -> egui::Button<'_> {
-    egui::Button::new(RichText::new(text).strong()).min_size(egui::vec2(160.0, 44.0))
+fn big_button_size(ui: &Ui) -> egui::Vec2 {
+    egui::vec2(9.0 * text_size(ui), ui.spacing().interact_size.y + 8.0)
 }
 
 /// Show a label on the left, and other things from right to left next to it.
 fn row(ui: &mut Ui, label: &str, add_contents: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        let size = egui::vec2(110.0, ui.spacing().interact_size.y);
+        let size = egui::vec2(6.5 * text_size(ui), ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
             ui.set_min_width(size.x);
             ui.label(label);

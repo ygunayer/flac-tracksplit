@@ -1,0 +1,15 @@
+# This isn't a project of its own, but only makes debug builds load the library
+# dynamically. It's excluded from the workspace, because Cargo only makes dynamic
+# libraries share the standard library with programs if they're just a dependency.
+[package]
+name = "flac-tracksplit-dylib"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["dylib"]
+
+[dependencies]
+flac-tracksplit = { path = "../flac-tracksplit" }

@@ -26,6 +26,8 @@ eframe = { version = "0.38.1", default-features = false, features = [
     "clipboard",
     "default_fonts",
     "glow",
+    # Remembers the settings.
+    "persistence",
     # Titles can be in any language.
     "system_fonts",
     "wayland",
@@ -33,6 +35,7 @@ eframe = { version = "0.38.1", default-features = false, features = [
 ] }
 encoding_rs = "0.8.44"
 flac-tracksplit.workspace = true
+flac-tracksplit-dylib.workspace = true
 open = "5.4.5"
 pollster = "1.0.3"
 rayon = "1.12.0"

@@ -44,6 +44,8 @@ Run `flac-tracksplit` without arguments to open the app:
 3. Choose where to save the tracks. The folder name accepts the same [placeholders](#output-paths) as `--output-dir`.
 4. Press **Split**.
 
+The cog button lets you change the appearance, spacing and text size.
+
 ## Command line
 
 ```sh

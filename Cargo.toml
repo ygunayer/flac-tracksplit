@@ -4,6 +4,7 @@ members = [
   "flac-tracksplit",
   "flac-tracksplit-app",
 ]
+exclude = ["flac-tracksplit-dylib"]
 
 [workspace.package]
 version = "0.3.0"
@@ -18,6 +19,7 @@ publish = false
 [workspace.dependencies]
 anyhow = "1.0.105"
 flac-tracksplit = { path = "flac-tracksplit" }
+flac-tracksplit-dylib = { path = "flac-tracksplit-dylib" }
 metaflac = "0.2.8"
 symphonia-bundle-flac = "0.6.1"
 symphonia-core = "0.6.1"

@@ -9,7 +9,7 @@ use egui_kittest::{
     Harness,
     kittest::{NodeT, Queryable},
 };
-use flac_tracksplit_app::{Action, App, set_style};
+use flac_tracksplit_app::{Action, App, Settings};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -22,13 +22,16 @@ const TAGS: &[(&str, &str)] = &[("ALBUM", "Album"), ("ARTIST", "Artist"), ("DATE
 type Window = Harness<'static, (App, Vec<Action>)>;
 
 fn window() -> Window {
-    Harness::builder()
-        .with_size(egui::vec2(800.0, 820.0))
-        .with_context_setup(set_style)
+    let mut window = Harness::builder()
+        .with_size(egui::vec2(720.0, 740.0))
         .build_ui_state(
             |ui, (app, actions): &mut (App, Vec<Action>)| actions.extend(app.show(ui)),
             Default::default(),
-        )
+        );
+    // The harness sets a theme of its own before this.
+    Settings::default().apply(&window.ctx);
+    window.run();
+    window
 }
 
 #[derive(Debug)]
@@ -324,4 +327,44 @@ fn choose_the_encoding() {
     click(&mut window, "Cyrillic");
     window.run();
     assert_sees(&window, &["Группа крови"]);
+}
+
+#[test]
+fn change_the_settings() {
+    let mut window = window();
+    let size = |window: &Window| {
+        let style = window.ctx.global_style();
+        (
+            egui::TextStyle::Body.resolve(&style).size,
+            style.spacing.item_spacing.y,
+        )
+    };
+    let theme = |window: &Window| window.ctx.options(|options| options.theme_preference);
+    assert_eq!(size(&window), (14.0, 8.0));
+    assert_eq!(theme(&window), egui::ThemePreference::System);
+    assert!(!sees(&window, "Appearance"));
+
+    click(&mut window, "Settings");
+    let labels = ["System", "Light", "Dark", "Less", "Default", "More"];
+    assert_sees(&window, &labels);
+    assert_sees(&window, &["Small", "Medium", "Large"]);
+    click(&mut window, "Dark");
+    assert_eq!(theme(&window), egui::ThemePreference::Dark);
+
+    let slider = |window: &mut Window, name, key| {
+        let role = egui::accesskit::Role::Slider;
+        window.get_by_role_and_label(role, name).focus();
+        window.run();
+        window.key_press(key);
+        window.run();
+    };
+    slider(&mut window, "Text Size", egui::Key::ArrowRight);
+    assert_eq!(size(&window), (16.0, 8.0));
+    slider(&mut window, "Spacing", egui::Key::ArrowLeft);
+    assert_eq!(size(&window), (16.0, 4.0));
+    assert_eq!(window.state().0.settings().save(), "Dark Less Large");
+    // The menu stays open until it's no longer needed:
+    assert_sees(&window, &["Appearance"]);
+    click(&mut window, "Settings");
+    assert!(!sees(&window, "Appearance"));
 }

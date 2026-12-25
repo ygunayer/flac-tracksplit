@@ -1,7 +1,7 @@
 //! The desktop app's window.
 
 use eframe::egui;
-use flac_tracksplit_app::{Action, App, TITLE, set_style};
+use flac_tracksplit_app::{Action, App, Settings, TITLE};
 use rfd::AsyncFileDialog;
 use std::{
     path::{Path, PathBuf},
@@ -9,24 +9,31 @@ use std::{
     thread,
 };
 
+/// The name under which the settings are saved.
+const SETTINGS_KEY: &str = "settings";
+
 /// Open the window, and wait until it's closed.
 pub fn run() -> anyhow::Result<()> {
     #[cfg(windows)]
     close_own_console();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([800.0, 820.0])
-            .with_min_inner_size([640.0, 600.0]),
+            // This is also the name of the directory with the saved settings.
+            .with_app_id("flac-tracksplit")
+            .with_inner_size([720.0, 740.0])
+            .with_min_inner_size([600.0, 540.0]),
         ..Default::default()
     };
     eframe::run_native(
         TITLE,
         options,
         Box::new(|context| {
-            set_style(&context.egui_ctx);
+            let saved = context.storage.and_then(|s| s.get_string(SETTINGS_KEY));
+            let settings = Settings::load(&saved.unwrap_or_default());
+            settings.apply(&context.egui_ctx);
             let (sender, chosen) = channel();
             Ok(Box::new(Desktop {
-                app: App::default(),
+                app: App::new(settings),
                 sender,
                 chosen,
             }))
@@ -76,6 +83,14 @@ struct Desktop {
 }
 
 impl eframe::App for Desktop {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        storage.set_string(SETTINGS_KEY, self.app.settings().save());
+    }
+
+    fn persist_egui_memory(&self) -> bool {
+        false
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         for chosen in self.chosen.try_iter() {
             match chosen {

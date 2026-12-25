@@ -6,6 +6,9 @@
 
 * Added a desktop app. Running `flac-tracksplit` without any arguments now
   opens a window, and with arguments it's still a command line program.
+  Its cog button has settings for the appearance, spacing and text size.
+* Debug builds now load the library dynamically. Release builds are still a
+  single file.
 * Apostrophes in tags are no longer replaced by `_` in the names of
   directories and files.
 * The Linux downloads now need glibc 2.35 or newer (e.g. Ubuntu 22.04 or
