@@ -66,6 +66,9 @@ jobs:
           name="flac-tracksplit-$TARGET"
           mkdir "$name"
           cp README.md LICENSE.txt "$name"
+          # The desktop app contains these fonts.
+          mkdir "$name/font-licenses"
+          cp "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/epaint_default_fonts-*/fonts/*.txt "$name/font-licenses"
           if [ "$RUNNER_OS" = Windows ]; then
             cp "target/$TARGET/release/flac-tracksplit.exe" "$name"
             7z a "$name.zip" "$name"

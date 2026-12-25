@@ -1311,7 +1311,7 @@ checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
 
 [[package]]
 name = "flac-tracksplit"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "chardetng",
@@ -1327,7 +1327,7 @@ dependencies = [
 
 [[package]]
 name = "flac-tracksplit-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "bytesize",
@@ -1358,7 +1358,7 @@ dependencies = [
 
 [[package]]
 name = "flac-tracksplit-web"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "crc32fast",

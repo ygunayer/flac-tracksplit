@@ -15,13 +15,17 @@
    | System | Download |
    | --- | --- |
    | Windows (x86-64) | [flac-tracksplit-x86_64-pc-windows-msvc.zip](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-pc-windows-msvc.zip) |
-   | Linux (x86-64) | [flac-tracksplit-x86_64-unknown-linux-musl.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-unknown-linux-musl.tar.gz) |
-   | Linux (ARM64) | [flac-tracksplit-aarch64-unknown-linux-musl.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-aarch64-unknown-linux-musl.tar.gz) |
+   | Linux (x86-64) | [flac-tracksplit-x86_64-unknown-linux-gnu.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-unknown-linux-gnu.tar.gz) |
+   | Linux (ARM64) | [flac-tracksplit-aarch64-unknown-linux-gnu.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-aarch64-unknown-linux-gnu.tar.gz) |
+   | Any Linux (x86-64), command line only | [flac-tracksplit-x86_64-unknown-linux-musl.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-unknown-linux-musl.tar.gz) |
+   | Any Linux (ARM64), command line only | [flac-tracksplit-aarch64-unknown-linux-musl.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-aarch64-unknown-linux-musl.tar.gz) |
    | macOS (Apple silicon) | [flac-tracksplit-aarch64-apple-darwin.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-aarch64-apple-darwin.tar.gz) |
    | macOS (Intel) | [flac-tracksplit-x86_64-apple-darwin.tar.gz](https://github.com/ygunayer/flac-tracksplit/releases/latest/download/flac-tracksplit-x86_64-apple-darwin.tar.gz) |
 
 2. Unpack it.
-3. Run `flac-tracksplit` from a terminal.
+3. Run `flac-tracksplit` to open the [desktop app](#desktop-app), or use it from the [command line](#command-line).
+
+On Linux, the desktop app needs glibc 2.28 or newer, as in Ubuntu 20.04, Debian 10 or RHEL 8. The versions for any Linux also work on older systems and on those without glibc, such as Alpine.
 
 The binaries carry no code signature, so Windows and macOS may warn about them. On macOS, run `xattr -d com.apple.quarantine flac-tracksplit` to allow the program. Each [release](https://github.com/ygunayer/flac-tracksplit/releases) includes checksums in `SHA256SUMS`.
 
@@ -34,8 +38,6 @@ cargo install --git https://github.com/ygunayer/flac-tracksplit flac-tracksplit-
 The `flac-tracksplit` crate on crates.io contains the original version, without this fork's changes.
 
 ## Desktop app
-
-The desktop app will arrive with the next release. Until then, build from source.
 
 Run `flac-tracksplit` without arguments to open the app:
 
