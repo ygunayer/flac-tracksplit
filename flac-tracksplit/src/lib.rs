@@ -28,7 +28,7 @@ use symphonia_core::{
     meta::{ColorMode, RawValue, StandardVisualKey, Tag, Visual},
     packet::Packet,
 };
-use tracing::{debug, info, instrument, warn};
+use tracing::{debug, info, instrument};
 
 mod cuesheet;
 pub use cuesheet::{Cue, CueSheet};
@@ -41,7 +41,8 @@ pub use output_dir::{DirPattern, OutputDir};
 ///
 /// Track boundaries come from the CUE sheet file at `cue_path` if given (which
 /// also supplies tags missing from the FLAC file), otherwise from the CUE sheet
-/// embedded in the FLAC file.
+/// embedded in the FLAC file. If there is neither, this writes nothing and
+/// returns no paths.
 ///
 /// Fails before writing anything if `output_dir` is a pattern that the
 /// album's tags can't satisfy.
@@ -55,16 +56,11 @@ pub fn split_one_file<P: AsRef<Path> + Debug>(
     let cue_sheet = cue_path.map(CueSheet::from_file).transpose()?;
     let file = File::open(&input_path).with_context(|| format!("opening {:?}", input_path))?;
     let mut disc = Disc::read(file, cue_sheet)?;
-    let mut track_paths = vec![];
     if !disc.has_cue_sheet() {
-        warn!(
-            action = "skipping",
-            remedy = "Pass the sheet with `--input-cue-file`, or use `metaflac --import-cuesheet-from` to embed it.",
-            "No embedded CUE sheet found."
-        );
-        return Ok(track_paths);
+        return Ok(vec![]);
     }
 
+    let mut track_paths = vec![];
     for planned in disc.plan(output_dir)? {
         let path = &planned.path;
         debug!(number = planned.track.number, output = ?path, "Track");

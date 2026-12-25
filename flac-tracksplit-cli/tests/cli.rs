@@ -1,5 +1,6 @@
 //! Runs the flac-tracksplit binary on synthetic FLAC files.
 
+#[path = "../../flac-tracksplit/tests/common/mod.rs"]
 mod common;
 
 use common::*;

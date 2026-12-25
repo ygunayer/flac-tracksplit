@@ -8,12 +8,12 @@ use clap::{
 };
 use flac_tracksplit::{OutputDir, split_one_file};
 use rayon::prelude::*;
-use tracing::error;
+use tracing::{error, info_span, warn};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::prelude::*;
 
 #[derive(Debug, Parser)]
-#[command(author, version, about, long_about=None)]
+#[command(name = "flac-tracksplit", author, version, about, long_about=None)]
 struct Args {
     /// Pathnames of .flac files to split into tracks. They need embedded CUE
     /// sheets, unless --input-cue-file is given.
@@ -86,9 +86,18 @@ fn main() -> anyhow::Result<()> {
         .into_par_iter()
         .panic_fuse()
         .try_for_each(|path| {
-            split_one_file(&path, output_dir, metadata_padding, cue_path)
-                .map(|_| ())
-                .with_context(|| format!("splitting {:?}", path))
+            let track_paths = split_one_file(&path, output_dir, metadata_padding, cue_path)
+                .with_context(|| format!("splitting {:?}", path))?;
+            if track_paths.is_empty() {
+                info_span!("split_one_file", input_path = ?path, ?cue_path).in_scope(|| {
+                    warn!(
+                        action = "skipping",
+                        remedy = "Pass the sheet with `--input-cue-file`, or use `metaflac --import-cuesheet-from` to embed it.",
+                        "No embedded CUE sheet found."
+                    )
+                });
+            }
+            Ok(())
         })
     {
         error!(error = %err);

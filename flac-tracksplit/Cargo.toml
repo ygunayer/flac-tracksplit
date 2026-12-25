@@ -1,51 +1,25 @@
 [package]
-edition = '2024'
 name = "flac-tracksplit"
-version = "0.3.0"
-authors = ["Andreas Fuchs <asf@boinkor.net>"]
-license = "MIT"
-repository = "https://github.com/ygunayer/flac-tracksplit"
-# The crate on crates.io belongs to the original project.
-publish = false
-readme = "../README.md"
-description = "Unofficial fork: Split FLAC+CUE (embedded or external) into multiple tracks"
-
-[[bin]]
-name = "flac-tracksplit"
-path = "src/main.rs"
-required-features = ["cli"]
-
-[[test]]
-name = "cli"
-required-features = ["cli"]
-
-[features]
-default = ["cli"]
-# The command line program. Not needed to use the library.
-cli = [
-    "dep:bytesize",
-    "dep:clap",
-    "dep:rayon",
-    "dep:tracing-indicatif",
-    "dep:tracing-subscriber",
-]
+description = "Unofficial fork: Library to split FLAC+CUE (embedded or external) into multiple tracks"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
 
 [badges]
 maintenance = { status = "passively-maintained" }
 
 [dependencies]
-anyhow = "1.0.105"
-bytesize = { version = "2.9.0", optional = true, features = ["serde"] }
-clap = { version = "4.6.10", optional = true, features = ["derive"] }
+anyhow.workspace = true
 int-conv = "0.1.4"
-metaflac = "0.2.8"
+metaflac.workspace = true
 more-asserts = "0.3.1"
-rayon = { version = "1.12.0", optional = true }
-symphonia-bundle-flac = "0.6.1"
-symphonia-core = "0.6.1"
-tracing = "0.1.45"
-tracing-indicatif = { version = "0.3.14", optional = true }
-tracing-subscriber = { version = "0.3.24", optional = true, features = ["env-filter"] }
+symphonia-bundle-flac.workspace = true
+symphonia-core.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 proptest = "1.12.0"

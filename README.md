@@ -28,7 +28,7 @@ The binaries carry no code signature, so Windows and macOS may warn about them. 
 To build from source instead, install [Rust](https://rustup.rs/) and run:
 
 ```sh
-cargo install --git https://github.com/ygunayer/flac-tracksplit
+cargo install --git https://github.com/ygunayer/flac-tracksplit flac-tracksplit-cli
 ```
 
 The `flac-tracksplit` crate on crates.io contains the original version, without this fork's changes.

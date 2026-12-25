@@ -41,9 +41,9 @@ jobs:
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v7
-      - name: Check that the tag matches the crate's version
+      - name: Check that the tag matches the projects' version
         if: github.ref_type == 'tag'
-        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" flac-tracksplit/Cargo.toml
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
       - name: Test
         run: cargo test --locked --release --target "$TARGET"
@@ -93,7 +93,7 @@ jobs:
           awk -v version="[${GITHUB_REF_NAME#v}]" '
             /^## / { found = index($0, version) > 0; next }
             found
-          ' flac-tracksplit/CHANGELOG.md > changes.md
+          ' CHANGELOG.md > changes.md
           grep -q . changes.md
           cat .github/FORK_NOTICE.md changes.md > notes.md
           gh release create "$GITHUB_REF_NAME" dist/* \

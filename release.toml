@@ -1,9 +1,0 @@
-sign-commit = false
-pre-release-commit-message = "Release {{version}} 🎉🎉"
-tag-message = "Release {{prefix}}{{version}}"
-tag-prefix = ""
-pre-release-replacements = [
-  {file="CHANGELOG.md", search="Unreleased", replace="[{{version}}](https://github.com/ygunayer/flac-tracksplit/releases/tag/v{{version}})"},
-  {file="CHANGELOG.md", search="ReleaseDate", replace="{{date}}"},
-  {file="CHANGELOG.md", search="<!-- next-header -->", replace="<!-- next-header -->\n\n## [Unreleased] - ReleaseDate"},
-]
