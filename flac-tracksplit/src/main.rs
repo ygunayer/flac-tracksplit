@@ -1,9 +1,12 @@
 use std::path::PathBuf;
 
-use anyhow::Context;
+use anyhow::{Context, ensure};
 use bytesize::ByteSize;
-use clap::Parser;
-use flac_tracksplit::split_one_file;
+use clap::{
+    Parser,
+    builder::{OsStringValueParser, TypedValueParser},
+};
+use flac_tracksplit::{OutputDir, split_one_file};
 use rayon::prelude::*;
 use tracing::error;
 use tracing_subscriber::EnvFilter;
@@ -12,15 +15,34 @@ use tracing_subscriber::prelude::*;
 #[derive(Debug, Parser)]
 #[command(author, version, about, long_about=None)]
 struct Args {
-    /// Pathnames of .flac files (with embedded CUE sheets) to split into tracks.
+    /// Pathnames of .flac files to split into tracks. They need embedded CUE
+    /// sheets, unless --input-cue-file is given.
     paths: Vec<PathBuf>,
+
+    /// CUE sheet file (UTF-8) to use instead of the one embedded in the .flac file.
+    /// Only a single .flac file can be split at a time with this option.
+    #[arg(long)]
+    input_cue_file: Option<PathBuf>,
 
     /// Output directory into which to sort resulting per-track FLAC files.
     /// Tracks will be named according to this template:
     ///
     /// OUTPUT_DIR/<Album Artist>/<Release year> - <Album name>/[<discno>-]<Trackno>.<Track title>.flac
-    #[arg(long, default_value = "./")]
-    output_dir: PathBuf,
+    ///
+    /// The directory can contain the placeholders {album_artist},
+    /// {album_name} and {album_year}, e.g. "../{album_name} ({album_year})".
+    /// Tracks are then put directly into the resulting directory:
+    ///
+    /// OUTPUT_DIR/[<discno>-]<Trackno>.<Track title>.flac
+    ///
+    /// Splitting fails if the album has no tags to fill in a placeholder.
+    /// Use {{ and }} for literal braces.
+    #[arg(
+        long,
+        default_value = "./",
+        value_parser = OsStringValueParser::new().try_map(OutputDir::parse)
+    )]
+    output_dir: OutputDir,
 
     /// Number of 0-byte padding to add to the end of the metadata
     /// block. More padding allows larger additions to metadata
@@ -47,7 +69,13 @@ fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
-    let base_path = args.output_dir.as_path();
+    let cue_path = args.input_cue_file.as_deref();
+    ensure!(
+        cue_path.is_none() || args.paths.len() == 1,
+        "--input-cue-file requires exactly one .flac file, but {} were given",
+        args.paths.len()
+    );
+    let output_dir = &args.output_dir;
     let metadata_padding: u32 = args
         .metadata_padding
         .as_u64()
@@ -58,7 +86,7 @@ fn main() -> anyhow::Result<()> {
         .into_par_iter()
         .panic_fuse()
         .try_for_each(|path| {
-            split_one_file(&path, base_path, metadata_padding)
+            split_one_file(&path, output_dir, metadata_padding, cue_path)
                 .map(|_| ())
                 .with_context(|| format!("splitting {:?}", path))
         })

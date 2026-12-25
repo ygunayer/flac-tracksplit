@@ -1,6 +1,6 @@
 ![Build Status](https://github.com/antifuchs/flac-tracksplit/actions/workflows/ci.yml/badge.svg) [![Docs](https://docs.rs/flac-tracksplit/badge.svg)](https://docs.rs/flac-tracksplit/) [![crates.io](https://img.shields.io/crates/v/flac-tracksplit.svg)](https://crates.io/crates/flac-tracksplit)
 
-# `flac-tracksplit` - a tool for splitting whole-disc FLAC files with embedded CUE sheets up into multiple tracks
+# `flac-tracksplit` - a tool for splitting whole-disc FLAC files with CUE sheets up into multiple tracks
 
 Say you were impressed by the conceptual purity of representing a *whole CD* as a single losslessly-compressed FLAC file, for archival purposes, say 11 years ago. You sunk a ton of time into ripping these CDs, dedicated a ton of storage space to them and also ensured that all the CDs you have are accurately represented as MusicBrainz releases and have perfect metadata, and all that.
 
@@ -13,6 +13,18 @@ So maybe this tool can help.
 `flac-tracksplit` does frame-accurate FLAC splitting along track boundaries, with a focus on *not doing unnecessary work*, and especially not re-encoding all that valuable data. It commits various crimes to get a split-out set of tracks from your archival copies, but those tracks do contain all the per-track (and whole-album) tags you have set on them, as well as decode correctly (with seeking), and they all start and end on the correct time stamps (caveat, they end on the `FRAME` boundary, which may include a few samples from the next track; this is not more than a few milliseconds in typical use though).
 
 To use it, run `flac-tracksplit --output-dir /output/files/will/go/here /path/to/your/archival/copies/*.flac`
+
+Tracks are sorted into `<Album Artist>/<Release year> - <Album name>/` below the output directory. To choose the album's directory yourself, use the placeholders `{album_artist}`, `{album_name}` and `{album_year}`:
+
+`flac-tracksplit --output-dir "../{album_name} ({album_year})" /path/to/your/archival/copies/*.flac`
+
+The tracks then go directly into that directory. If an album doesn't have the tags to fill in a placeholder, splitting it fails. Put the pattern in quotes; nothing in it needs escaping in common shells on Linux, macOS or Windows. For literal braces in a directory name, write `{{` and `}}`.
+
+If the CUE sheet isn't embedded in the FLAC file, pass it with `--input-cue-file` (this works on one FLAC file at a time):
+
+`flac-tracksplit --output-dir /output/files/will/go/here --input-cue-file album.cue album.flac`
+
+The CUE file must be UTF-8 encoded and describe a single audio file. Its titles, performers, ISRCs and `REM` `DATE`/`GENRE`/`DISCNUMBER`/`TOTALDISCS` entries fill in tags that the FLAC file doesn't have. As with embedded sheets, a track that has a pregap (`INDEX 00`) starts at the pregap.
 
 The splitting process is multi-threaded (one archival file being processed per physical core in your machine) and should take no more than about a second per album.
 

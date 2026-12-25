@@ -23,6 +23,11 @@ use symphonia_core::{
 };
 use tracing::{debug, info, instrument, warn};
 
+mod cuesheet;
+use cuesheet::CueSheet;
+mod output_dir;
+pub use output_dir::{DirPattern, OutputDir};
+
 /// Detect if the current cue track has any pregaps, and return their end/start timestamps, if so.
 fn maybe_pregap(cue: &Cue) -> Option<CuePoint> {
     if !cue.index == 1 || cue.points.len() == 1 {
@@ -31,13 +36,22 @@ fn maybe_pregap(cue: &Cue) -> Option<CuePoint> {
     cue.points.last().cloned()
 }
 
-#[instrument(skip(base_path, metadata_padding), err)]
-pub fn split_one_file<P: AsRef<Path> + Debug, B: AsRef<Path> + Debug>(
+/// Split a FLAC file into one file per track, returning the paths of the files written.
+///
+/// Track boundaries come from the CUE sheet file at `cue_path` if given (which
+/// also supplies tags missing from the FLAC file), otherwise from the CUE sheet
+/// embedded in the FLAC file.
+///
+/// Fails before writing anything if `output_dir` is a pattern that the
+/// album's tags can't satisfy.
+#[instrument(skip(output_dir, metadata_padding), err)]
+pub fn split_one_file<P: AsRef<Path> + Debug>(
     input_path: P,
-    base_path: B,
+    output_dir: &OutputDir,
     metadata_padding: u32,
+    cue_path: Option<&Path>,
 ) -> anyhow::Result<Vec<PathBuf>> {
-    let base_path = base_path.as_ref();
+    let cue_sheet = cue_path.map(CueSheet::from_file).transpose()?;
     let file = File::open(&input_path).with_context(|| format!("opening {:?}", input_path))?;
     let file_length = file.metadata().context("file metadata")?.len();
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
@@ -50,7 +64,10 @@ pub fn split_one_file<P: AsRef<Path> + Debug, B: AsRef<Path> + Debug>(
         _ => bail!("Unclear track codec params - Not a flac file?"),
     };
     let info = StreamInfo::from_bytes(data);
-    let cues = reader.cues().to_vec();
+    let cues = match &cue_sheet {
+        Some(sheet) => sheet.to_cues(info.sample_rate, info.total_samples)?,
+        None => reader.cues().to_vec(),
+    };
     let time_base = track.codec_params.time_base.context("track time base")?;
     if time_base.numer != 1 {
         bail!(
@@ -76,34 +93,60 @@ pub fn split_one_file<P: AsRef<Path> + Debug, B: AsRef<Path> + Debug>(
     if cue_iter.peek().is_none() {
         warn!(
             action = "skipping",
-            remedy = "Use `metaflac --import-cuesheet-from` to add the sheet and make the file splittable.",
+            remedy = "Pass the sheet with `--input-cue-file`, or use `metaflac --import-cuesheet-from` to embed it.",
             "No embedded CUE sheet found."
         );
         return Ok(track_paths);
     }
+
+    let (file_tags, visuals) = match reader.metadata().current() {
+        Some(metadata) => (metadata.tags().to_vec(), metadata.visuals().to_vec()),
+        // An external CUE sheet can supply the tags instead.
+        None if cue_sheet.is_some() => (vec![], vec![]),
+        None => bail!("track tags"),
+    };
+    let tags_for = |cue: &Cue, number: u32| {
+        let mut tags = file_tags.clone();
+        if let Some(sheet) = &cue_sheet {
+            sheet.add_tags(cue.index, number, &mut tags);
+        }
+        tags
+    };
+
+    // Tags that apply to the whole album, i.e. not ones like `TITLE[1]`:
+    let album_tag = |name: &str| {
+        file_tags
+            .iter()
+            .find(|tag| tag.key.eq_ignore_ascii_case(name))
+            .map(|tag| tag.value.to_string())
+            .or_else(|| cue_sheet.as_ref()?.disc_tag(name).map(str::to_string))
+    };
+    let album_dir = match output_dir {
+        OutputDir::Base(_) => None,
+        OutputDir::Pattern(pattern) => Some(pattern.resolve(album_tag)?),
+    };
+    let output_path = |track: &Track| match (output_dir, &album_dir) {
+        (_, Some(dir)) => dir.join(track.file_name()),
+        (OutputDir::Base(dir), None) => dir.join(track.pathname()),
+        (OutputDir::Pattern(_), None) => unreachable!("patterns are always resolved"),
+    };
 
     // Detect pregap track 0:
     let mut pregap_start_ts: Option<u64> = None;
     if let Some(cue) = cue_iter.peek()
         && let Some(pregap) = maybe_pregap(cue)
     {
-        let pregap_track = {
-            let metadata = reader.metadata();
-            let current_metadata = metadata.current().context("track tags")?;
-            let tags = current_metadata.tags();
-            let visuals = current_metadata.visuals();
-            Track::from_tags(
-                &info,
-                cue,
-                pregap.start_offset_ts,
-                tags,
-                visuals,
-                None,
-                Some(0),
-            )
-        };
+        let pregap_track = Track::from_tags(
+            &info,
+            cue,
+            pregap.start_offset_ts,
+            &tags_for(cue, 0),
+            &visuals,
+            None,
+            Some(0),
+        );
         let pregap_path = pregap_track.write_to_file(
-            base_path,
+            output_path(&pregap_track),
             &mut reader,
             &mut audio_buffer,
             metadata_padding,
@@ -127,24 +170,18 @@ pub fn split_one_file<P: AsRef<Path> + Debug, B: AsRef<Path> + Debug>(
             }
             Some(track) => track.start_ts,
         };
-        let track = {
-            let metadata = reader.metadata();
-            let current_metadata = metadata.current().context("track tags")?;
-            let tags = current_metadata.tags();
-            let visuals = current_metadata.visuals();
-            Track::from_tags(
-                &info,
-                cue,
-                end_ts,
-                tags,
-                visuals,
-                pregap_start_ts.take(),
-                None,
-            )
-        };
+        let track = Track::from_tags(
+            &info,
+            cue,
+            end_ts,
+            &tags_for(cue, cue.index),
+            &visuals,
+            pregap_start_ts.take(),
+            None,
+        );
         debug!(number = track.number, output = ?track.pathname(), "Track");
         track_paths.push(track.write_to_file(
-            base_path,
+            output_path(&track),
             &mut reader,
             &mut audio_buffer,
             metadata_padding,
@@ -157,7 +194,7 @@ pub fn split_one_file<P: AsRef<Path> + Debug, B: AsRef<Path> + Debug>(
 /// The track number used to identify a lead-out track on a cue sheet.
 pub const LEAD_OUT_TRACK_NUMBER: u32 = 170;
 
-/// Metadata identifying a track in a FLAC file that has an embedded CUE sheet.
+/// Metadata identifying a track in a FLAC file that has a CUE sheet.
 #[derive(Clone)]
 pub struct Track {
     streaminfo: StreamInfo,
@@ -251,7 +288,7 @@ impl Track {
         }
     }
 
-    /// Return the output pathname for a track.
+    /// Return the output pathname for a track, sorted into directories by artist and album.
     pub fn pathname(&self) -> PathBuf {
         let mut buf = PathBuf::new();
         if let Some(Value::String(artist)) = self.tag_value("ALBUMARTIST") {
@@ -271,7 +308,12 @@ impl Track {
         } else {
             buf.push("Unknown Album");
         }
+        buf.push(self.file_name());
+        buf
+    }
 
+    /// Return the name of the output file for a track, without any directories.
+    pub fn file_name(&self) -> String {
         let disc_prefix = match (self.tag_value("DISCNUMBER"), self.tag_value("TOTALDISCS")) {
             (Some(Value::String(disc)), Some(Value::String(disc_total)))
                 if usize::from_str(disc_total).map(|total| total > 1) == Ok(true) =>
@@ -286,20 +328,19 @@ impl Track {
         };
 
         if let Some(Value::String(title)) = self.tag_value("TITLE") {
-            buf.push(format!(
+            format!(
                 "{}{:02}.{}.flac",
                 disc_prefix.as_deref().unwrap_or(""),
                 self.number,
                 Self::sanitize_pathname(title)
-            ));
+            )
         } else {
-            buf.push(format!(
+            format!(
                 "{}{:02}.flac",
                 disc_prefix.as_deref().unwrap_or(""),
                 self.number,
-            ));
+            )
         }
-        buf
     }
 
     /// Write a track's
@@ -412,19 +453,18 @@ impl Track {
         }
     }
 
+    /// Write the track to the file at `path`, creating its parent directories if necessary.
     pub fn write_to_file(
         &self,
-        base_path: &Path,
+        path: PathBuf,
         reader: &mut FlacReader,
         mut audio_buffer: &mut Vec<u8>,
         metadata_padding: u32,
     ) -> anyhow::Result<PathBuf> {
-        let pathbuf = base_path.join(self.pathname());
-        let path = &pathbuf;
         if let Some(parent) = path.parent() {
             create_dir_all(parent).context("creating album dir")?;
         }
-        let mut f = File::create(path).unwrap();
+        let mut f = File::create(&path).unwrap();
         let sample_count = self
             .write_audio(reader, &mut audio_buffer)
             .with_context(|| format!("buffering track {:?} audio", path))?;
@@ -433,7 +473,7 @@ impl Track {
             .with_context(|| format!("writing track {:?}", path))?;
         f.write_all(audio_buffer)
             .with_context(|| format!("writing track {:?} audio", path))?;
-        Ok(pathbuf)
+        Ok(path)
     }
 }
 
