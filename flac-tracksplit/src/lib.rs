@@ -34,6 +34,9 @@ mod cuesheet;
 pub use cuesheet::{Cue, CueSheet};
 mod disc;
 pub use disc::{Disc, PlannedTrack};
+mod encoding;
+pub use encoding::{decode_cue_text, encodings};
+pub use encoding_rs::Encoding;
 mod output_dir;
 pub use output_dir::{DirPattern, OutputDir, Placeholder};
 

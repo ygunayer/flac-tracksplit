@@ -1314,6 +1314,8 @@ name = "flac-tracksplit"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "chardetng",
+ "encoding_rs",
  "int-conv",
  "metaflac",
  "more-asserts",
@@ -1329,11 +1331,9 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "bytesize",
- "chardetng",
  "clap",
  "eframe",
  "egui_kittest",
- "encoding_rs",
  "flac-tracksplit",
  "flac-tracksplit-dylib",
  "metaflac",
@@ -1354,6 +1354,20 @@ name = "flac-tracksplit-dylib"
 version = "0.0.0"
 dependencies = [
  "flac-tracksplit",
+]
+
+[[package]]
+name = "flac-tracksplit-web"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "crc32fast",
+ "flac-tracksplit",
+ "metaflac",
+ "serde",
+ "serde_json",
+ "symphonia-bundle-flac",
+ "symphonia-core",
 ]
 
 [[package]]
@@ -3154,6 +3168,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_json"
+version = "1.0.157"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+dependencies = [
+ "itoa",
+ "memchr",
+ "serde",
+ "serde_core",
+ "zmij",
+]
+
+[[package]]
 name = "serde_repr"
 version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4704,6 +4731,12 @@ name = "zlib-rs"
 version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
+
+[[package]]
+name = "zmij"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zune-core"

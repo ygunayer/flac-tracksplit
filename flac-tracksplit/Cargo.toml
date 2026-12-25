@@ -14,6 +14,8 @@ maintenance = { status = "passively-maintained" }
 
 [dependencies]
 anyhow.workspace = true
+chardetng = "1.0.0"
+encoding_rs = "0.8.44"
 int-conv = "0.1.4"
 metaflac.workspace = true
 more-asserts = "0.3.1"

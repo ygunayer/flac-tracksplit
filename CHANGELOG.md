@@ -7,6 +7,8 @@
 * Added a desktop app. Running `flac-tracksplit` without any arguments now
   opens a window, and with arguments it's still a command line program.
   Its cog button has settings for the appearance, spacing and text size.
+* Added a web page that does the same in a browser, without uploading
+  anything. It saves a ZIP file, or to a folder in browsers that allow it.
 * Debug builds now load the library dynamically. Release builds are still a
   single file.
 * Apostrophes in tags are no longer replaced by `_` in the names of
@@ -14,7 +16,8 @@
 * The Linux downloads now need glibc 2.35 or newer (e.g. Ubuntu 22.04 or
   Debian 12), because static programs can't open windows.
 * The library can now split FLAC data that isn't in a file, and list the
-  tracks without writing them, using the new `Disc` type. It replaces
+  tracks without writing them, using the new `Disc` type. It can also decode
+  CUE sheets that don't use Unicode. `Disc` replaces
   `Track::write_to_file`. `Track`'s pictures are now in an `Arc`.
 * The program now has its own project, `flac-tracksplit-app`, separate from
   the library. To build it from source, use `cargo install` with the name of

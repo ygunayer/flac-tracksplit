@@ -39,13 +39,22 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
 
-  library:
-    name: Library for the web
+  web:
+    name: Web page
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
-      - run: cargo check --locked --package flac-tracksplit --target wasm32-unknown-unknown
+      - run: cargo build --locked --package flac-tracksplit-web --profile web --target wasm32-unknown-unknown
+      - name: Gather the page's files
+        run: |
+          mkdir page
+          cp flac-tracksplit-web/index.html target/wasm32-unknown-unknown/web/flac_tracksplit_web.wasm page
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-page
+          path: page
+          if-no-files-found: error
 
   deny:
     name: Dependency licenses and advisories

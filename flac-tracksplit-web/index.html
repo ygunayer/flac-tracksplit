@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>flac-tracksplit</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Split a whole-disc FLAC file into tracks, using an embedded or external CUE sheet. Your files stay on your device.">
+<!-- This makes the browser enforce that files can't be sent anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7.5' fill='%23006a94'/><circle cx='8' cy='8' r='2' fill='white'/><path d='M8 0v16' stroke='white'/></svg>">
+<style>
+:root {
+  color-scheme: light dark;
+  --back: light-dark(#f8f8f8, #1b1b1b);
+  --text: light-dark(#222, #ddd);
+  --weak: light-dark(#666, #999);
+  --line: light-dark(#ccc, #3c3c3c);
+  --field: light-dark(#fff, #0c0c0c);
+  --button: light-dark(#e4e4e4, #333);
+  --button-hover: light-dark(#d4d4d4, #444);
+  --accent: light-dark(#006a94, #005c80);
+  --accent-hover: light-dark(#00587b, #007199);
+  --warning: light-dark(#9a4a00, #ff9d2e);
+  --error: light-dark(#c00000, #ff7b72);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0 auto;
+  max-width: 48rem;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--back);
+  color: var(--text);
+  font: 0.9375rem/1.4 system-ui, sans-serif;
+}
+header, footer, section { padding: 1rem; }
+header, #input, #info { border-bottom: 1px solid var(--line); }
+header, footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+footer { min-height: 4.5rem; }
+h1 { margin: 0; font-size: 1rem; }
+h2 { margin: 0; font-size: 1.4rem; font-weight: 500; overflow-wrap: anywhere; }
+a { color: inherit; }
+p { margin: 0; }
+button, input {
+  font: inherit;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.7rem;
+  min-height: 2.1rem;
+}
+select { font: inherit; min-height: 2.1rem; padding: 0 0.4rem; border-radius: 0.4rem; border: 1px solid var(--line); background: var(--button); color: inherit; }
+button { background: var(--button); white-space: nowrap; cursor: pointer; }
+button:hover { background: var(--button-hover); }
+button.main { background: var(--accent); color: #fff; min-width: 8rem; min-height: 2.4rem; }
+button.main:hover { background: var(--accent-hover); }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid light-dark(#006a94, #4db8e0); outline-offset: 1px; }
+.weak { color: var(--weak); }
+.warning { color: var(--warning); }
+.error { color: var(--error); overflow-wrap: anywhere; }
+#empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.7rem; }
+#input, #output { display: grid; gap: 0.5rem; }
+fieldset { display: contents; }
+.row { display: grid; grid-template-columns: 7rem 1fr auto; align-items: center; gap: 0.5rem; min-height: 2.1rem; }
+.row > :nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row > .controls { display: flex; align-items: center; gap: 0.5rem; }
+.row > .wide { overflow: visible; }
+.row > #first { white-space: normal; overflow-wrap: anywhere; }
+#folder { width: 100%; background: var(--field); border-color: var(--line); }
+#info { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+#tracks { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0.4rem 0 0; padding: 0; }
+#tracks li { display: grid; grid-template-columns: 2rem 1fr auto; gap: 0.3rem; padding: 0.2rem 0.5rem 0.2rem 0; }
+#tracks li > span { font-variant-numeric: tabular-nums; }
+#tracks li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.help { position: relative; }
+.help button { border-radius: 50%; padding: 0; width: 1.7rem; min-height: 1.7rem; cursor: help; }
+.help [role=tooltip] {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 0.4rem);
+  right: -8rem;
+  width: min(24rem, 80vw);
+  padding: 0.7rem;
+  white-space: pre-line;
+  background: var(--back);
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  box-shadow: 0 0.3rem 1rem #0005;
+}
+.help:hover [role=tooltip], .help:focus-within [role=tooltip] { display: block; }
+#status { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 0.7rem; }
+progress { flex: 1; max-width: 20rem; accent-color: var(--accent); }
+#drop { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: #000b; color: #fff; font-size: 1.4rem; pointer-events: none; }
+@media (max-width: 40rem), (max-height: 40rem) {
+  body { height: auto; min-height: 100dvh; }
+  #tracks { overflow: visible; }
+}
+@media (max-width: 34rem) {
+  .row { grid-template-columns: 1fr auto; }
+  .row > :first-child { grid-column: 1 / -1; margin-bottom: -0.4rem; color: var(--weak); }
+  .row > .wide { grid-column: 1 / -1; }
+  .help [role=tooltip] { right: auto; left: -9rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>flac-tracksplit</h1>
+  <a href="https://github.com/ygunayer/flac-tracksplit">GitHub</a>
+</header>
+
+<section id="empty">
+  <h2 id="empty-title">Drop a FLAC file here</h2>
+  <p id="empty-text">If its CUE sheet is in a separate file, drop both together.</p>
+  <button id="choose">Choose files…</button>
+  <p class="weak">Your files stay on this device. Nothing gets uploaded.</p>
+  <noscript><p class="error">This page needs JavaScript.</p></noscript>
+  <p class="error" role="alert" id="empty-error" hidden></p>
+</section>
+
+<section id="input" hidden>
+  <fieldset class="lock">
+    <div class="row">
+      <span>FLAC file</span><span id="flac-name"></span>
+      <button id="change-flac">Change FLAC…</button>
+    </div>
+    <div class="row">
+      <span>CUE sheet</span><span id="cue-name"></span>
+      <button id="change-cue"></button>
+    </div>
+    <div class="row" id="encoding-row">
+      <label for="encoding">Text encoding</label>
+      <div class="controls wide">
+        <select id="encoding"></select>
+        <span class="help">
+          <button type="button" aria-label="About the text encoding" aria-describedby="encoding-help">?</button>
+          <span role="tooltip" id="encoding-help">This CUE sheet doesn't use Unicode, and doesn't say how its text is encoded, so this is a guess.
+
+If titles look garbled, choose another encoding. This affects the names and tags of the new files, but doesn't change the CUE sheet.</span>
+        </span>
+      </div>
+    </div>
+  </fieldset>
+  <p class="error" role="alert" id="input-error" hidden></p>
+</section>
+
+<section id="info" hidden>
+  <h2 id="album"></h2>
+  <p id="details"></p>
+  <ol id="tracks" tabindex="0" aria-label="Tracks"></ol>
+</section>
+
+<section id="output" hidden>
+  <fieldset class="lock">
+    <div class="row">
+      <span>Save in</span><span id="save-in"></span>
+      <div class="controls">
+        <button id="use-zip">Use a ZIP file</button>
+        <button id="choose-dir">Choose folder…</button>
+      </div>
+    </div>
+    <div class="row">
+      <label for="folder">Folder name</label>
+      <div class="wide"><input id="folder" autocomplete="off" spellcheck="false" placeholder="Leave empty to not create a folder"></div>
+      <div class="controls wide">
+        <button data-insert="{album_artist}">+ Artist</button>
+        <button data-insert="{album_name}">+ Album</button>
+        <button data-insert="{album_year}">+ Year</button>
+      </div>
+    </div>
+  </fieldset>
+  <div class="row" id="first-row"><span>First track</span><span id="first" class="wide"></span></div>
+  <p id="message" role="status" hidden></p>
+</section>
+
+<footer>
+  <span class="weak" id="version"></span>
+  <div id="status" hidden>
+    <span id="status-text" role="status"></span>
+    <progress id="progress" aria-label="Progress"></progress>
+    <button class="main" id="split">Split</button>
+    <button class="main" id="download">Download again</button>
+  </div>
+</footer>
+
+<div id="drop" hidden>Drop to open</div>
+<input type="file" id="files" hidden>
+
+<!-- This runs in the background, so that the page keeps working in the meantime. -->
+<script type="text/plain" id="worker">
+"use strict";
+const FLAC = 0;
+let module, session;
+
+/** Run the program on some files. Every session has its own memory. */
+function createSession(flac, cue) {
+  const files = [flac, cue];
+  const reader = new FileReaderSync();
+  const text = new TextDecoder();
+  let response, output = [];
+  const bytes = (start, length) => new Uint8Array(exports.memory.buffer, start >>> 0, length >>> 0);
+  const { exports } = new WebAssembly.Instance(module, { page: {
+    size: (file) => files[file].size,
+    read(file, position, to, length) {
+      try {
+        const part = reader.readAsArrayBuffer(files[file].slice(position, position + length));
+        bytes(to, part.byteLength).set(new Uint8Array(part));
+        return part.byteLength;
+      } catch (error) {
+        console.error(error);
+        return -1;
+      }
+    },
+    write: (from, length) => { output.push(bytes(from, length).slice()); },
+    respond: (from, length) => { response = JSON.parse(text.decode(bytes(from, length))); },
+    crashed: (from, length) => console.error(text.decode(bytes(from, length))),
+  } });
+  return {
+    file: files[FLAC],
+    send(request) {
+      const json = new TextEncoder().encode(JSON.stringify(request));
+      const start = exports.allocate(json.length);
+      bytes(start, json.length).set(json);
+      try {
+        exports.handle(start, json.length);
+      } catch (error) {
+        console.error(error);
+        throw new Error("The program stopped unexpectedly. There may not be enough memory.");
+      }
+      if (response.error) throw new Error(response.error);
+      return response;
+    },
+    /** Get what was written since the last time. */
+    takeOutput() {
+      const blob = new Blob(output);
+      output = [];
+      return blob;
+    },
+  };
+}
+
+/** Find a file, or return nothing if it doesn't exist. */
+async function findFile(dir, path) {
+  const parts = path.split("/");
+  const name = parts.pop();
+  try {
+    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+    return await dir.getFileHandle(name);
+  } catch (error) {
+    if (error.name === "NotFoundError") return null;
+    if (error.name === "TypeMismatchError") {
+      throw new Error(`Can't write ${path}, because a file and a folder would have the same name`);
+    }
+    throw error;
+  }
+}
+
+async function save(dir, path, contents) {
+  const isNew = !await findFile(dir, path);
+  const parts = path.split("/");
+  const name = parts.pop();
+  for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
+  const file = await dir.getFileHandle(name, { create: true });
+  let writable;
+  try {
+    // An existing file is only replaced once this is closed.
+    writable = await file.createWritable();
+    await writable.write(contents);
+    await writable.close();
+  } catch (error) {
+    await writable?.abort().catch(() => {});
+    if (isNew) await dir.removeEntry(name).catch(() => {});
+    throw error;
+  }
+}
+
+const actions = {
+  start(request) {
+    module = request.module;
+    return createSession().send({ type: "info" });
+  },
+  checkCue({ cue }) {
+    return createSession(null, cue).send({ type: "checkCue" });
+  },
+  load({ flac, cue, encoding }) {
+    const loaded = createSession(flac, cue);
+    const album = loaded.send({ type: "load", useCue: Boolean(cue), encoding });
+    session = loaded;
+    return album;
+  },
+  plan({ folder }) {
+    return session.send({ type: "plan", folder });
+  },
+  async countExisting({ dir, paths }) {
+    const found = await Promise.all(paths.map((path) => findFile(dir, path)));
+    return found.filter(Boolean).length;
+  },
+  /** Save the tracks to a directory, or return a ZIP file if there is none. */
+  async split({ folder, paths, dir }) {
+    if (dir) {
+      for (const path of paths) {
+        const file = await (await findFile(dir, path))?.getFile();
+        const same = ["name", "size", "lastModified"].every((key) => file?.[key] === session.file[key]);
+        if (same) throw new Error(`Can't replace ${path} while splitting it`);
+      }
+    }
+    session.send({ type: "start", folder });
+    const zip = [];
+    for (const [index, path] of paths.entries()) {
+      session.send({ type: "writeTrack", zip: !dir });
+      const track = session.takeOutput();
+      if (dir) {
+        await save(dir, path, track).catch((error) => {
+          throw new Error(`Can't write ${path}: ${error.message}`);
+        });
+      } else {
+        zip.push(track);
+      }
+      postMessage({ progress: index + 1 });
+    }
+    if (dir) return null;
+    session.send({ type: "finishZip" });
+    return new Blob([...zip, session.takeOutput()], { type: "application/zip" });
+  },
+};
+
+// Handle one request after the other, even those that have to wait for something.
+let queue = Promise.resolve();
+onmessage = ({ data: { id, action, ...request } }) => {
+  queue = queue.then(async () => {
+    try {
+      postMessage({ id, result: await actions[action](request) });
+    } catch (error) {
+      postMessage({ id, error: error.message });
+    }
+  });
+};
+</script>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const canChooseDir = "showDirectoryPicker" in window;
+
+const state = {
+  flac: null,
+  cue: null,
+  album: null,
+  inputError: null,
+  /** Where to save the tracks, unless in a ZIP file. */
+  dir: null,
+  paths: [],
+  pathError: null,
+  existing: 0,
+  /** "idle", "splitting", "done" or "failed" */
+  progress: "idle",
+  done: 0,
+  error: null,
+  zip: null,
+};
+
+// The background script
+
+const source = new Blob([$("worker").textContent], { type: "text/javascript" });
+const worker = new Worker(URL.createObjectURL(source));
+const waiting = new Map();
+let lastId = 0;
+
+worker.onmessage = ({ data }) => {
+  if (data.progress) {
+    state.done = data.progress;
+    render();
+    return;
+  }
+  const { resolve, reject } = waiting.get(data.id);
+  waiting.delete(data.id);
+  if ("error" in data) reject(new Error(data.error));
+  else resolve(data.result);
+};
+worker.onerror = (event) => {
+  console.error(event);
+  for (const { reject } of waiting.values()) reject(new Error("The page stopped working. Please reload it."));
+  waiting.clear();
+};
+
+function ask(action, request = {}) {
+  return new Promise((resolve, reject) => {
+    waiting.set(++lastId, { resolve, reject });
+    worker.postMessage({ id: lastId, action, ...request });
+  });
+}
+
+const ready = (async () => {
+  const response = await fetch("flac_tracksplit_web.wasm");
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const module = await WebAssembly.compile(await response.arrayBuffer());
+  const { version, encodings } = await ask("start", { module });
+  $("version").textContent = `v${version}`;
+  $("encoding").replaceChildren(...encodings.map(({ name, label }) => new Option(name, label)));
+})().catch((error) => {
+  console.error(error);
+  throw new Error("This page couldn't load completely. Please reload it, or use a newer browser.");
+});
+ready.catch((error) => {
+  state.inputError = error.message;
+  render();
+});
+
+// Opening files
+
+const hasExtension = (file, extension) => file.name.toLowerCase().endsWith(extension);
+
+async function tryOpenFiles(files) {
+  await ready;
+  const flacs = files.filter((file) => hasExtension(file, ".flac"));
+  const cues = files.filter((file) => hasExtension(file, ".cue"));
+  if (flacs.length > 1 || cues.length > 1) {
+    throw new Error("Please use one album at a time: a FLAC file, and a CUE sheet if it needs one");
+  }
+  const [flac] = flacs, [cue] = cues;
+  if (flac) {
+    // The CUE sheet may have been dropped before this.
+    await load(flac, cue ?? (state.album ? null : state.cue));
+  } else if (!cue) {
+    throw new Error(`${files[0].name} is neither a FLAC file nor a CUE sheet`);
+  } else if (state.album) {
+    await load(state.flac, cue);
+  } else {
+    await ask("checkCue", { cue });
+    state.cue = cue;
+  }
+}
+
+async function load(flac, cue, encoding) {
+  const album = await ask("load", { flac, cue, encoding });
+  Object.assign(state, { flac, cue, album });
+  showAlbum();
+}
+
+let opening = false;
+
+async function open(work) {
+  if (opening || state.progress === "splitting") return;
+  opening = true;
+  state.inputError = null;
+  try {
+    await work();
+  } catch (error) {
+    state.inputError = error.message;
+  }
+  opening = false;
+  await updateOutput();
+}
+
+const openFiles = (files) => files.length && open(() => tryOpenFiles([...files]));
+
+function chooseFiles(accept, multiple = false) {
+  Object.assign($("files"), { accept, multiple, value: "" });
+  $("files").click();
+}
+
+// Saving
+
+const folderName = () => $("folder").value;
+let lastUpdate = 0;
+
+/** Work out what would be written. */
+async function updateOutput() {
+  const update = ++lastUpdate;
+  Object.assign(state, { progress: "idle", error: null, zip: null });
+  let paths = [], pathError = null, existing = 0;
+  if (state.album?.hasCueSheet) {
+    try {
+      ({ paths } = await ask("plan", { folder: folderName() }));
+      if (state.dir) existing = await ask("countExisting", { dir: state.dir, paths });
+    } catch (error) {
+      paths = [];
+      pathError = error.message.replace(/^./u, (first) => first.toUpperCase());
+    }
+  }
+  // There may be a newer one by now.
+  if (update !== lastUpdate) return;
+  Object.assign(state, { paths, pathError, existing });
+  render();
+}
+
+async function split() {
+  // Don't rely on a plan that may be outdated.
+  await updateOutput();
+  if (state.progress !== "idle" || !state.paths.length) return;
+  const { dir, paths } = state;
+  Object.assign(state, { progress: "splitting", done: 0 });
+  render();
+  try {
+    state.zip = await ask("split", { folder: folderName(), paths, dir });
+    state.progress = "done";
+    if (state.zip) download();
+  } catch (error) {
+    Object.assign(state, { progress: "failed", error: error.message });
+  }
+  render();
+}
+
+function download() {
+  const folders = state.paths[0].split("/").slice(0, -1);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(state.zip);
+  link.download = `${folders.pop() ?? state.flac.name.replace(/\.flac$/i, "")}.zip`;
+  link.click();
+  // The browser needs this for as long as it takes to start the download.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+// Showing the state
+
+const plural = (count) => (count === 1 ? "1 track" : `${count} tracks`);
+
+function duration(total) {
+  const pad = (number) => String(number).padStart(2, "0");
+  const hours = Math.floor(total / 3600), minutes = Math.floor(total / 60) % 60;
+  return `${hours ? `${hours}:${pad(minutes)}` : minutes}:${pad(total % 60)}`;
+}
+
+function setText(id, text) {
+  $(id).textContent = text ?? "";
+  $(id).hidden = !text;
+}
+
+function showAlbum() {
+  const { name, artist, year, tracks } = state.album;
+  $("album").textContent = name ?? "Unknown album";
+  const details = [artist ?? "Unknown artist", year];
+  if (tracks.length) {
+    details.push(plural(tracks.length), duration(tracks.reduce((sum, { seconds }) => sum + seconds, 0)));
+  }
+  $("details").textContent = details.filter(Boolean).join("  ·  ");
+  $("tracks").replaceChildren(...tracks.map((track) => {
+    const item = document.createElement("li");
+    const title = track.title ?? "Untitled";
+    const guest = track.artist && track.artist !== artist ? `  –  ${track.artist}` : "";
+    const number = String(track.number).padStart(2, "0");
+    for (const text of [number, title + guest, duration(track.seconds)]) {
+      item.append(Object.assign(document.createElement("span"), { textContent: text }));
+    }
+    return item;
+  }));
+  $("tracks").scrollTop = 0;
+}
+
+function render() {
+  const { album, cue, dir, progress } = state;
+  $("empty").hidden = Boolean(album);
+  for (const id of ["input", "info", "output", "status"]) $(id).hidden = !album;
+  setText(album ? "input-error" : "empty-error", state.inputError);
+  if (!album) {
+    if (cue) {
+      $("empty-title").textContent = "Now drop the FLAC file here";
+      $("empty-text").textContent = `It will be split by ${cue.name}.`;
+    }
+    return;
+  }
+  for (const element of document.querySelectorAll(".lock")) element.disabled = progress === "splitting";
+
+  $("flac-name").textContent = state.flac.name;
+  $("cue-name").textContent = cue?.name
+    ?? (album.hasCueSheet ? "Embedded in the FLAC file" : "None. Drop it here, or choose it.");
+  $("cue-name").className = album.hasCueSheet ? "" : "warning";
+  $("change-cue").textContent = album.hasCueSheet ? "Change CUE…" : "Choose CUE…";
+  $("encoding-row").hidden = !album.encoding;
+  if (album.encoding) {
+    const select = $("encoding");
+    if (![...select.options].some(({ value }) => value === album.encoding)) {
+      select.add(new Option(album.encoding, album.encoding));
+    }
+    select.value = album.encoding;
+  }
+
+  $("save-in").textContent = dir ? dir.name : "A ZIP file in your downloads";
+  $("use-zip").hidden = !dir;
+  $("choose-dir").hidden = !canChooseDir;
+  $("first-row").hidden = !state.paths.length;
+  $("first").textContent = state.paths[0] ?? "";
+  let message = state.error ?? state.pathError, kind = "error";
+  if (!album.hasCueSheet) {
+    [message, kind] = ["Splitting needs a CUE sheet, which says where the tracks start.", ""];
+  } else if (!message && state.existing && progress === "idle") {
+    kind = "warning";
+    message = state.existing === 1
+      ? "1 of these files already exists and will be replaced."
+      : `${state.existing} of these files already exist and will be replaced.`;
+  }
+  setText("message", message);
+  $("message").className = kind;
+
+  const total = state.paths.length;
+  $("progress").hidden = progress !== "splitting";
+  Object.assign($("progress"), { max: total || 1, value: state.done });
+  $("split").hidden = progress === "splitting" || progress === "done";
+  $("split").disabled = !total;
+  $("download").hidden = !(progress === "done" && state.zip);
+  $("status-text").textContent = {
+    splitting: `${state.done} of ${plural(total)}`,
+    done: state.zip ? `Done, ${plural(total)} in the ZIP file.` : `Done, ${plural(total)} saved.`,
+  }[progress] ?? "";
+}
+
+// Reacting to the user
+
+$("folder").value = "{album_artist}/{album_year} - {album_name}";
+$("folder").addEventListener("input", updateOutput);
+for (const button of document.querySelectorAll("[data-insert]")) {
+  button.addEventListener("click", () => {
+    const folder = $("folder");
+    folder.setRangeText(button.dataset.insert, folder.selectionStart, folder.selectionEnd, "end");
+    folder.focus();
+    updateOutput();
+  });
+}
+$("choose").addEventListener("click", () => chooseFiles(".flac,.cue", true));
+$("change-flac").addEventListener("click", () => chooseFiles(".flac"));
+$("change-cue").addEventListener("click", () => chooseFiles(".cue"));
+$("files").addEventListener("change", () => openFiles($("files").files));
+$("encoding").addEventListener("change", () => {
+  open(() => load(state.flac, state.cue, $("encoding").value));
+});
+// Safari doesn't focus buttons when they're pressed.
+$("encoding-row").querySelector("button").addEventListener("click", ({ target }) => target.focus());
+$("choose-dir").addEventListener("click", async () => {
+  try {
+    state.dir = await showDirectoryPicker({ id: "save", mode: "readwrite" });
+  } catch (error) {
+    if (error.name !== "AbortError") console.error(error);
+    return;
+  }
+  updateOutput();
+});
+$("use-zip").addEventListener("click", () => {
+  state.dir = null;
+  updateOutput();
+});
+$("split").addEventListener("click", split);
+$("download").addEventListener("click", download);
+
+const dragsFiles = (event) => event.dataTransfer?.types.includes("Files");
+addEventListener("dragover", (event) => {
+  if (!dragsFiles(event)) return;
+  event.preventDefault();
+  $("drop").hidden = state.progress === "splitting";
+});
+addEventListener("dragleave", (event) => {
+  if (!event.relatedTarget) $("drop").hidden = true;
+});
+addEventListener("drop", (event) => {
+  if (!dragsFiles(event)) return;
+  event.preventDefault();
+  $("drop").hidden = true;
+  openFiles(event.dataTransfer.files);
+});
+addEventListener("beforeunload", (event) => {
+  if (state.progress === "splitting") event.preventDefault();
+});
+</script>
+</body>
+</html>

@@ -1,12 +1,12 @@
 //! The app's state and user interface.
 
 use crate::{
-    album::{Album, CueFile, ENCODINGS, display_name, has_extension},
+    album::{Album, CueFile, display_name, has_extension},
     settings::Settings,
     split::Split,
 };
 use eframe::egui::{self, Align, Color32, Layout, RichText, Ui};
-use flac_tracksplit::{Placeholder, PlannedTrack};
+use flac_tracksplit::{Encoding, Placeholder, PlannedTrack, encodings};
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -290,16 +290,16 @@ impl App {
             {
                 row(ui, "Text encoding", |ui| {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        let name = |encoding: &'static encoding_rs::Encoding| {
-                            ENCODINGS
-                                .iter()
+                        let name = |encoding: &'static Encoding| {
+                            encodings()
+                                .into_iter()
                                 .find(|(_, e)| *e == encoding)
                                 .map_or(encoding.name(), |(name, _)| name)
                         };
                         let menu = egui::ComboBox::from_id_salt("encoding")
                             .selected_text(name(current))
                             .show_ui(ui, |ui| {
-                                for (name, option) in ENCODINGS {
+                                for (name, option) in encodings() {
                                     if ui.selectable_label(option == current, name).clicked() {
                                         encoding = Some((cue.path.clone(), option));
                                     }

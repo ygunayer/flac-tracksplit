@@ -46,6 +46,23 @@ Run `flac-tracksplit` without arguments to open the app:
 
 The cog button lets you change the appearance, spacing and text size.
 
+## Web page
+
+The [web page](https://ygunayer.github.io/flac-tracksplit/) works like the desktop app, without installing anything. The files stay on your device.
+
+1. Drop a FLAC file on the page. Without an embedded CUE sheet, drop the CUE file together with it.
+2. Choose where to save the tracks. Every browser can save a ZIP file. Browsers that support it, such as Chrome and Edge on a computer, can also save directly to a folder.
+3. Press **Split**.
+
+To run the page on your own computer, build it, put both files in one directory and serve that with any web server:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --package flac-tracksplit-web --profile web --target wasm32-unknown-unknown
+mkdir page
+cp flac-tracksplit-web/index.html target/wasm32-unknown-unknown/web/flac_tracksplit_web.wasm page
+```
+
 ## Command line
 
 ```sh

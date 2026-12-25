@@ -19,7 +19,6 @@ doc = false
 [dependencies]
 anyhow.workspace = true
 bytesize = { version = "2.9.0", features = ["serde"] }
-chardetng = "1.0.0"
 clap = { version = "4.6.10", features = ["derive"] }
 eframe = { version = "0.38.1", default-features = false, features = [
     "accesskit",
@@ -33,7 +32,6 @@ eframe = { version = "0.38.1", default-features = false, features = [
     "wayland",
     "x11",
 ] }
-encoding_rs = "0.8.44"
 flac-tracksplit.workspace = true
 flac-tracksplit-dylib.workspace = true
 open = "5.4.5"

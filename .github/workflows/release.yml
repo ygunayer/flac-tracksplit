@@ -86,6 +86,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          # Not the web page, which has a workflow of its own.
+          pattern: flac-tracksplit-*
           merge-multiple: true
       - name: Create the release
         env:

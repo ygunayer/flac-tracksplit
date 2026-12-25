@@ -1,0 +1,38 @@
+# Publishes the web page on GitHub Pages, along with each release or by hand.
+name: Web
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-page
+          path: page
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: page
+      - uses: actions/deploy-pages@v5
+        id: deploy

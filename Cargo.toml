@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "flac-tracksplit",
   "flac-tracksplit-app",
+  "flac-tracksplit-web",
 ]
 exclude = ["flac-tracksplit-dylib"]
 
@@ -15,6 +16,14 @@ repository = "https://github.com/ygunayer/flac-tracksplit"
 readme = "README.md"
 # The crate on crates.io belongs to the original project.
 publish = false
+
+# For the web page, which has to download this.
+[profile.web]
+inherits = "release"
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true
 
 [workspace.dependencies]
 anyhow = "1.0.105"

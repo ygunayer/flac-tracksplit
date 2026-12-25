@@ -313,7 +313,8 @@ fn choose_the_encoding() {
     let flac = dir.join("in.flac");
     write_flac(&flac, TAGS, None);
     let cue = CUE.replace("One", "Первая песня");
-    let (bytes, ..) = encoding_rs::WINDOWS_1251.encode(&cue);
+    let cyrillic = flac_tracksplit::Encoding::for_label(b"windows-1251").unwrap();
+    let (bytes, ..) = cyrillic.encode(&cue);
     fs::write(dir.join("in.cue"), bytes).unwrap();
     let mut window = window();
     drop_files(&mut window, &[&flac]);

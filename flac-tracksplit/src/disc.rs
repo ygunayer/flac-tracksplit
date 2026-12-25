@@ -1,11 +1,13 @@
 //! Splitting of a whole-disc FLAC stream, independent of any file system.
 
-use crate::{Cue, CueSheet, LEAD_OUT_TRACK_NUMBER, OutputDir, Placeholder, Track, cuesheet};
-use anyhow::{Context, bail};
+use crate::{
+    Cue, CueSheet, DirPattern, LEAD_OUT_TRACK_NUMBER, OutputDir, Placeholder, Track, cuesheet,
+};
+use anyhow::{Context, bail, ensure};
 use metaflac::block::StreamInfo;
 use std::{
     io::{SeekFrom, Write},
-    path::PathBuf,
+    path::{Component, PathBuf},
     sync::Arc,
 };
 use symphonia_bundle_flac::FlacReader;
@@ -151,6 +153,22 @@ impl Disc {
                 track,
             })
             .collect())
+    }
+
+    /// Work out the disc's tracks and their paths in a folder, whose name is a pattern.
+    ///
+    /// The paths are relative, and never lead out of the directory they're relative to.
+    pub fn plan_folder(&self, pattern: &str) -> anyhow::Result<Vec<PlannedTrack>> {
+        let pattern = DirPattern::parse(pattern.trim())?;
+        let tracks = self.plan(&OutputDir::Pattern(pattern))?;
+        for PlannedTrack { path, .. } in &tracks {
+            ensure!(
+                path.components()
+                    .all(|part| matches!(part, Component::Normal(_) | Component::CurDir)),
+                "The folder name can't lead out of the folder to save in"
+            );
+        }
+        Ok(tracks)
     }
 
     fn tracks(&self) -> Vec<Track> {

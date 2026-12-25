@@ -1,0 +1,26 @@
+[package]
+name = "flac-tracksplit-web"
+description = "Web page to split FLAC+CUE (embedded or external) into multiple tracks"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+crc32fast = "1.5.6"
+flac-tracksplit.workspace = true
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0"
+symphonia-core.workspace = true
+
+[dev-dependencies]
+# Used by the helpers that are shared with the library's tests.
+metaflac.workspace = true
+symphonia-bundle-flac.workspace = true
