@@ -4,6 +4,9 @@
 
 ## [Unreleased] - ReleaseDate
 
+* Added a desktop app, `flac-tracksplit-app`. The downloads don't include
+  it yet, but it can be built from source.
+
 * The library can now split FLAC data that isn't in a file, and list the
   tracks without writing them, using the new `Disc` type. It replaces
   `Track::write_to_file`. `Track`'s pictures are now in an `Arc`.

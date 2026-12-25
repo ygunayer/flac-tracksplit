@@ -33,6 +33,19 @@ cargo install --git https://github.com/ygunayer/flac-tracksplit flac-tracksplit-
 
 The `flac-tracksplit` crate on crates.io contains the original version, without this fork's changes.
 
+## Desktop app
+
+The releases do not include the desktop app yet. To build it from source, run:
+
+```sh
+cargo install --git https://github.com/ygunayer/flac-tracksplit flac-tracksplit-app
+```
+
+1. Run `flac-tracksplit-app`, and drop a FLAC file on its window. Without an embedded CUE sheet, the app looks for `album.cue` or `album.flac.cue` next to `album.flac`. To use another CUE sheet, drop that too.
+2. Check the tracks. If the titles look wrong, choose another language for the CUE sheet.
+3. Choose where to save the tracks. The folder name accepts the same [placeholders](#output-paths) as `--output-dir`.
+4. Press **Split**.
+
 ## Usage
 
 ```sh

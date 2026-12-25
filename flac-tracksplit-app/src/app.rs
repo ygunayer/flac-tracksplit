@@ -1,0 +1,549 @@
+//! The app's state and user interface.
+
+use crate::{
+    album::{Album, CueFile, ENCODINGS, display_name, has_extension},
+    split::Split,
+};
+use eframe::egui::{self, Align, Color32, Layout, RichText, Ui};
+use flac_tracksplit::{Placeholder, PlannedTrack};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+const DEFAULT_FOLDER: &str = "{album_artist}/{album_year} - {album_name}";
+
+/// Something that the user wants to do outside of the app's window.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    ChooseFlac,
+    ChooseCue,
+    ChooseSaveIn,
+    OpenFolder(PathBuf),
+}
+
+/// The app, independent of the platform it runs on.
+pub struct App {
+    album: Option<Album>,
+    /// A CUE sheet that was dropped before its FLAC file.
+    waiting_cue: Option<CueFile>,
+    /// Why the most recent file couldn't be used.
+    input_error: Option<String>,
+    /// Where to save, if not next to the FLAC file.
+    save_in: Option<PathBuf>,
+    /// The pattern for the name of the album's folder.
+    folder: String,
+    /// The tracks to write, or why that isn't possible.
+    output: Result<Vec<PlannedTrack>, String>,
+    /// How many of the tracks to write exist already.
+    existing: usize,
+    progress: Progress,
+}
+
+enum Progress {
+    Idle,
+    Splitting(Split),
+    Done { tracks: usize, folder: PathBuf },
+    Failed(String),
+}
+
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            album: None,
+            waiting_cue: None,
+            input_error: None,
+            save_in: None,
+            folder: DEFAULT_FOLDER.into(),
+            output: Ok(vec![]),
+            existing: 0,
+            progress: Progress::Idle,
+        }
+    }
+}
+
+impl App {
+    /// Use files that were dropped or chosen: a FLAC file, a CUE sheet, or both.
+    pub fn open_files(&mut self, paths: &[PathBuf]) {
+        if paths.is_empty() || self.is_splitting() {
+            return;
+        }
+        self.input_error = self.try_open_files(paths).err().map(|e| format!("{e:#}"));
+        self.update_output();
+    }
+
+    fn try_open_files(&mut self, paths: &[PathBuf]) -> anyhow::Result<()> {
+        let of_type = |extension| {
+            let mut paths = paths.iter().filter(move |p| has_extension(p, extension));
+            (paths.next(), paths.next().is_some())
+        };
+        let (flac, more_flacs) = of_type("flac");
+        let (cue, more_cues) = of_type("cue");
+        anyhow::ensure!(
+            !more_flacs && !more_cues,
+            "Please use one album at a time: a FLAC file, and a CUE sheet if it needs one"
+        );
+        if flac.is_none() && cue.is_none() {
+            anyhow::bail!(
+                "{} is neither a FLAC file nor a CUE sheet",
+                display_name(&paths[0])
+            );
+        }
+        let cue = cue.map(|path| CueFile::read(path, None)).transpose()?;
+        match (flac, &self.album) {
+            (Some(flac), _) => {
+                let cue = cue.or_else(|| self.waiting_cue.clone());
+                self.album = Some(Album::load(flac, cue)?);
+                self.waiting_cue = None;
+            }
+            (None, Some(album)) => self.album = Some(Album::load(&album.path, cue)?),
+            (None, None) => self.waiting_cue = cue,
+        }
+        Ok(())
+    }
+
+    /// Set the folder in which to put albums' folders.
+    pub fn set_save_in(&mut self, dir: PathBuf) {
+        if !self.is_splitting() {
+            self.save_in = Some(dir);
+            self.update_output();
+        }
+    }
+
+    /// The folder in which to put albums' folders.
+    pub fn save_in(&self) -> Option<&Path> {
+        self.save_in.as_deref().or_else(|| self.album_dir())
+    }
+
+    /// The folder with the FLAC file.
+    pub fn album_dir(&self) -> Option<&Path> {
+        self.album.as_ref()?.path.parent()
+    }
+
+    pub fn is_splitting(&self) -> bool {
+        matches!(self.progress, Progress::Splitting(_))
+    }
+
+    fn update_output(&mut self) {
+        self.progress = Progress::Idle;
+        self.output = match (&self.album, self.save_in()) {
+            (Some(album), Some(save_in)) if album.has_cue_sheet() => album
+                .plan(save_in, &self.folder)
+                .map_err(|e| capitalize(&format!("{e:#}"))),
+            _ => Ok(vec![]),
+        };
+        let tracks = self.output.as_deref().unwrap_or_default();
+        self.existing = tracks.iter().filter(|track| track.path.exists()).count();
+    }
+
+    fn start(&mut self) {
+        if let (Some(album), Ok(tracks)) = (&self.album, &self.output) {
+            self.progress = match Split::start(album, tracks.clone()) {
+                Ok(split) => Progress::Splitting(split),
+                Err(e) => Progress::Failed(format!("{e:#}")),
+            };
+        }
+    }
+
+    fn update_progress(&mut self, ctx: &egui::Context) {
+        let Progress::Splitting(split) = &mut self.progress else {
+            return;
+        };
+        match split.poll() {
+            None => ctx.request_repaint_after(Duration::from_millis(50)),
+            Some(Ok(())) => {
+                let first = self.output.as_ref().ok().and_then(|tracks| tracks.first());
+                self.progress = Progress::Done {
+                    tracks: split.total,
+                    folder: first
+                        .and_then(|track| track.path.parent())
+                        .unwrap_or(Path::new("."))
+                        .into(),
+                };
+            }
+            Some(Err(e)) => self.progress = Progress::Failed(format!("{e:#}")),
+        }
+    }
+
+    /// Show the user interface.
+    pub fn show(&mut self, ui: &mut Ui) -> Option<Action> {
+        self.update_progress(ui.ctx());
+        let dropped: Vec<_> = ui.input(|input| {
+            let files = input.raw.dropped_files.iter();
+            files.map(|file| file.path().to_path_buf()).collect()
+        });
+        self.open_files(&dropped);
+
+        let mut action = None;
+        let margin = egui::Frame::central_panel(ui.style()).inner_margin(12.0);
+        egui::Panel::bottom("about")
+            .frame(margin.inner_margin(egui::Margin::symmetric(12, 6)))
+            .show(ui, show_about);
+        if self.album.is_some() {
+            egui::Panel::top("input")
+                .frame(margin)
+                .show(ui, |ui| self.show_input(ui, &mut action));
+            egui::Panel::bottom("output")
+                .frame(margin)
+                .show(ui, |ui| self.show_output(ui, &mut action));
+            egui::CentralPanel::default()
+                .frame(margin)
+                .show(ui, |ui| self.show_info(ui));
+        } else {
+            egui::CentralPanel::default()
+                .frame(margin)
+                .show(ui, |ui| self.show_empty(ui, &mut action));
+        }
+        if !self.is_splitting() && ui.input(|input| !input.raw.hovered_files.is_empty()) {
+            show_drop_hint(ui);
+        }
+        action
+    }
+
+    fn show_empty(&self, ui: &mut Ui, action: &mut Option<Action>) {
+        ui.vertical_centered(|ui| {
+            ui.add_space((ui.available_height() / 2.0 - 70.0).max(0.0));
+            match &self.waiting_cue {
+                None => {
+                    ui.heading("Drop a FLAC file here");
+                    ui.label("If its CUE sheet is in a separate file, you can drop both.");
+                }
+                Some(cue) => {
+                    ui.heading("Now drop the FLAC file here");
+                    ui.label(format!("It will be split by {}.", display_name(&cue.path)));
+                }
+            }
+            ui.add_space(12.0);
+            if ui.button("Choose FLAC file…").clicked() {
+                *action = Some(Action::ChooseFlac);
+            }
+            ui.add_space(12.0);
+            self.show_input_error(ui);
+        });
+    }
+
+    fn show_input_error(&self, ui: &mut Ui) {
+        if let Some(error) = &self.input_error {
+            ui.colored_label(ui.visuals().error_fg_color, error);
+        }
+    }
+
+    fn show_input(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+        let Some(album) = &self.album else { return };
+        let mut encoding = None;
+        ui.add_enabled_ui(!self.is_splitting(), |ui| {
+            row(ui, "FLAC file", |ui| {
+                if ui.button("Change FLAC…").clicked() {
+                    *action = Some(Action::ChooseFlac);
+                }
+                fill(ui, display_name(&album.path).into());
+            });
+            row(ui, "CUE sheet", |ui| {
+                let (text, button) = match &album.cue {
+                    Some(cue) => (display_name(&cue.path).into(), "Change CUE…"),
+                    None if album.has_cue_sheet() => {
+                        ("Embedded in the FLAC file".into(), "Change CUE…")
+                    }
+                    None => {
+                        let text = RichText::new("Not found. Drop it here, or choose it.");
+                        (text.color(ui.visuals().warn_fg_color), "Choose CUE…")
+                    }
+                };
+                if ui.button(button).clicked() {
+                    *action = Some(Action::ChooseCue);
+                }
+                fill(ui, text);
+            });
+            if let Some(cue) = &album.cue
+                && let Some(current) = cue.encoding
+            {
+                row(ui, "Its language", |ui| {
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        let name = |encoding: &'static encoding_rs::Encoding| {
+                            ENCODINGS
+                                .iter()
+                                .find(|(_, e)| *e == encoding)
+                                .map_or(encoding.name(), |(name, _)| name)
+                        };
+                        let menu = egui::ComboBox::from_id_salt("encoding")
+                            .selected_text(name(current))
+                            .show_ui(ui, |ui| {
+                                for (name, option) in ENCODINGS {
+                                    if ui.selectable_label(option == current, name).clicked() {
+                                        encoding = Some((cue.path.clone(), option));
+                                    }
+                                }
+                            });
+                        set_accessible_name(ui, menu.response.id, "Its language");
+                        ui.weak("Change this if titles look wrong.");
+                    });
+                });
+            }
+        });
+        if let Some(error) = &album.cue_error {
+            ui.colored_label(ui.visuals().error_fg_color, format!("{error:#}"));
+        }
+        self.show_input_error(ui);
+        if let Some((cue, encoding)) = encoding {
+            let flac = album.path.clone();
+            let album = CueFile::read(&cue, Some(encoding))
+                .and_then(|cue| Album::load(&flac, Some(cue)))
+                .map(|album| self.album = Some(album));
+            self.input_error = album.err().map(|e| format!("{e:#}"));
+            self.update_output();
+        }
+    }
+
+    fn show_info(&self, ui: &mut Ui) {
+        let Some(album) = &self.album else { return };
+        let detail = |detail, missing: &str| album.detail(detail).unwrap_or(missing.into());
+        ui.add(
+            egui::Label::new(RichText::new(detail(Placeholder::Name, "Unknown album")).heading())
+                .truncate(),
+        );
+        let mut line = vec![detail(Placeholder::Artist, "Unknown artist")];
+        line.extend(album.detail(Placeholder::Year));
+        if !album.tracks.is_empty() {
+            line.push(match album.tracks.len() {
+                1 => "1 track".into(),
+                n => format!("{n} tracks"),
+            });
+            let seconds = album.tracks.iter().map(|track| album.seconds(track)).sum();
+            line.push(duration(seconds));
+        }
+        ui.add(egui::Label::new(line.join("  ·  ")).truncate());
+        ui.add_space(6.0);
+
+        let album_artist = album.detail(Placeholder::Artist);
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                for track in &album.tracks {
+                    let value = |name| track.track.tag_value(name).map(ToString::to_string);
+                    let mut title = value("TITLE").unwrap_or("Untitled".into());
+                    if let Some(artist) =
+                        value("ARTIST").filter(|a| Some(a) != album_artist.as_ref())
+                    {
+                        title = format!("{title}  –  {artist}");
+                    }
+                    let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+                    let layout = Layout::right_to_left(Align::Center);
+                    ui.allocate_ui_with_layout(size, layout, |ui| {
+                        // Leave space for the scroll bar.
+                        ui.add_space(8.0);
+                        ui.monospace(duration(album.seconds(track)));
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.monospace(format!("{:02}", track.track.number));
+                            ui.add(egui::Label::new(title).truncate());
+                        });
+                    });
+                }
+            });
+    }
+
+    fn show_output(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+        let mut changed = false;
+        ui.add_enabled_ui(!self.is_splitting(), |ui| {
+            row(ui, "Save in", |ui| {
+                if ui.button("Browse…").clicked() {
+                    *action = Some(Action::ChooseSaveIn);
+                }
+                let dir = self.save_in().map(|dir| dir.display().to_string());
+                fill(ui, dir.unwrap_or_default().into());
+            });
+            row(ui, "Folder name", |ui| {
+                let id = ui.make_persistent_id("folder");
+                for (label, placeholder) in [
+                    ("+ Year", Placeholder::Year),
+                    ("+ Album", Placeholder::Name),
+                    ("+ Artist", Placeholder::Artist),
+                ] {
+                    let text = format!("{{{}}}", placeholder.name());
+                    if ui
+                        .button(label)
+                        .on_hover_text(format!("Insert {text}"))
+                        .clicked()
+                    {
+                        insert_at_cursor(ui, id, &mut self.folder, &text);
+                        changed = true;
+                    }
+                }
+                let edit = egui::TextEdit::singleline(&mut self.folder)
+                    .id(id)
+                    .hint_text("Leave empty to not create a folder")
+                    .desired_width(ui.available_width());
+                let edit = ui.add(edit);
+                set_accessible_name(ui, edit.id, "Folder name");
+                changed |= edit.changed();
+            });
+        });
+        if changed {
+            self.update_output();
+        }
+
+        let can_split = match (&self.album, &self.output) {
+            (Some(album), _) if !album.has_cue_sheet() => {
+                ui.weak("Splitting needs a CUE sheet, which says where the tracks start.");
+                false
+            }
+            (_, Err(error)) => {
+                ui.colored_label(ui.visuals().error_fg_color, error);
+                false
+            }
+            (_, Ok(tracks)) => {
+                if let Some(first) = tracks.first() {
+                    // Only show what follows the folder to save in, so that it fits.
+                    let path = self
+                        .save_in()
+                        .and_then(|dir| first.path.strip_prefix(dir).ok())
+                        .unwrap_or(&first.path);
+                    row(ui, "First track", |ui| {
+                        fill(ui, path.display().to_string().into())
+                    });
+                }
+                if self.existing > 0 && matches!(self.progress, Progress::Idle) {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        match self.existing {
+                            1 => "1 of these files already exists and will be replaced.".into(),
+                            n => format!("{n} of these files already exist and will be replaced."),
+                        },
+                    );
+                }
+                !tracks.is_empty()
+            }
+        };
+        ui.add_space(6.0);
+
+        let mut start = false;
+        match &self.progress {
+            Progress::Splitting(split) => {
+                let done = split.done();
+                ui.add(
+                    egui::ProgressBar::new(done as f32 / split.total.max(1) as f32)
+                        .desired_height(32.0)
+                        .text(format!("{done} of {} tracks", split.total)),
+                );
+            }
+            Progress::Done { tracks, folder } => {
+                ui.horizontal(|ui| {
+                    if ui.add(big_button("Open folder")).clicked() {
+                        *action = Some(Action::OpenFolder(folder.clone()));
+                    }
+                    ui.label(match tracks {
+                        1 => "Done, 1 track saved.".into(),
+                        n => format!("Done, {n} tracks saved."),
+                    });
+                });
+            }
+            Progress::Idle | Progress::Failed(_) => {
+                if let Progress::Failed(error) = &self.progress {
+                    ui.colored_label(ui.visuals().error_fg_color, error);
+                }
+                let button = big_button("Split").fill(ui.visuals().selection.bg_fill);
+                ui.horizontal(|ui| start = ui.add_enabled(can_split, button).clicked());
+            }
+        }
+        if start {
+            self.start();
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+/// Name a widget that has no text of its own, for screen readers.
+fn set_accessible_name(ui: &Ui, id: egui::Id, name: &str) {
+    ui.ctx()
+        .accesskit_node_builder(id, |node| node.set_label(name));
+}
+
+fn big_button(text: &str) -> egui::Button<'_> {
+    egui::Button::new(RichText::new(text).strong()).min_size(egui::vec2(120.0, 32.0))
+}
+
+/// Show a label on the left, and other things from right to left next to it.
+fn row(ui: &mut Ui, label: &str, add_contents: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        let size = egui::vec2(80.0, ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_width(size.x);
+            ui.label(label);
+        });
+        ui.with_layout(Layout::right_to_left(Align::Center), add_contents);
+    });
+}
+
+/// Show text on the left of the available space, shortened if needed.
+fn fill(ui: &mut Ui, text: RichText) {
+    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        ui.add(egui::Label::new(text).truncate());
+    });
+}
+
+fn insert_at_cursor(ui: &Ui, id: egui::Id, text: &mut String, new: &str) {
+    use egui::text::{CCursor, CCursorRange};
+    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
+    let length = text.chars().count();
+    let index = state
+        .cursor
+        .char_range()
+        .map_or(length, |range| usize::from(range.primary.index).min(length));
+    let byte = text
+        .char_indices()
+        .nth(index)
+        .map_or(text.len(), |(byte, _)| byte);
+    text.insert_str(byte, new);
+    let cursor = CCursor::new(index + new.chars().count());
+    state.cursor.set_char_range(Some(CCursorRange::one(cursor)));
+    state.store(ui.ctx(), id);
+    ui.ctx().memory_mut(|memory| memory.request_focus(id));
+}
+
+fn show_drop_hint(ui: &Ui) {
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("drop hint"),
+    ));
+    let rect = ui.ctx().content_rect();
+    painter.rect_filled(rect, 0.0, Color32::from_black_alpha(190));
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "Drop to open",
+        egui::TextStyle::Heading.resolve(ui.style()),
+        Color32::WHITE,
+    );
+}
+
+fn show_about(ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.small("Unofficial fork of");
+        let link = |text: &str| RichText::new(text).small();
+        ui.hyperlink_to(
+            link("flac-tracksplit by Andreas Fuchs"),
+            "https://github.com/boinkor-net/flac-tracksplit",
+        );
+        ui.small("·");
+        ui.hyperlink_to(
+            link("Report a problem with this fork"),
+            "https://github.com/ygunayer/flac-tracksplit/issues",
+        );
+    });
+}
+
+fn duration(seconds: u64) -> String {
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    match hours {
+        0 => format!("{minutes}:{seconds:02}"),
+        _ => format!("{hours}:{minutes:02}:{seconds:02}"),
+    }
+}
+
+fn capitalize(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}

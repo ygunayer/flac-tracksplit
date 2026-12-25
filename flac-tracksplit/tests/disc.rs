@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use flac_tracksplit::{CueSheet, Disc, OutputDir, split_one_file};
+use flac_tracksplit::{CueSheet, DirPattern, Disc, OutputDir, Placeholder, split_one_file};
 use std::{fs, io::Cursor, path::Path};
 
 #[test]
@@ -22,6 +22,16 @@ fn plan_and_split_in_memory() {
     assert_eq!(disc.album_tag("DATE").as_deref(), Some("1999-12-31"));
     assert_eq!(disc.album_tag("ALBUM").as_deref(), Some("Album"));
     assert_eq!(disc.album_tag("GENRE"), None);
+
+    let details = Placeholder::ALL.map(|detail| disc.album_detail(detail));
+    let details = details.each_ref().map(Option::as_deref);
+    assert_eq!(details, [Some("Artist"), Some("Album"), Some("1999")]);
+
+    // Directories that are parsed as patterns contain the tracks directly:
+    for (dir, expected) in [("", "01.One.flac"), ("{{x}}", "{x}/01.One.flac")] {
+        let dir = OutputDir::Pattern(DirPattern::parse(dir).unwrap());
+        assert_eq!(disc.plan(&dir).unwrap()[0].path, Path::new(expected));
+    }
 
     let pattern = |name: &str| OutputDir::parse(name.into()).unwrap();
     assert!(disc.plan(&pattern("{album_year}")).is_ok());

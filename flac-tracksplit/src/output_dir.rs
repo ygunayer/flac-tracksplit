@@ -22,17 +22,22 @@ enum Segment {
     Placeholder(Placeholder),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Placeholder {
+/// A detail about an album, which a [DirPattern] can refer to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placeholder {
+    /// `{album_artist}`
     Artist,
+    /// `{album_name}`
     Name,
+    /// `{album_year}`
     Year,
 }
 
 impl Placeholder {
-    const ALL: [Self; 3] = [Self::Artist, Self::Name, Self::Year];
+    pub const ALL: [Self; 3] = [Self::Artist, Self::Name, Self::Year];
 
-    fn name(self) -> &'static str {
+    /// The name to write between braces.
+    pub fn name(self) -> &'static str {
         match self {
             Self::Artist => "album_artist",
             Self::Name => "album_name",
@@ -49,7 +54,7 @@ impl Placeholder {
         }
     }
 
-    fn value(self, album_tag: impl Fn(&str) -> Option<String>) -> Option<String> {
+    pub(crate) fn value(self, album_tag: impl Fn(&str) -> Option<String>) -> Option<String> {
         self.tags().iter().find_map(|name| {
             let value = album_tag(name)?;
             let value = match self {
@@ -73,6 +78,21 @@ impl OutputDir {
             // Not unicode, but still a perfectly good directory name.
             return Ok(Self::Base(dir.into()));
         };
+        let DirPattern(mut segments) = DirPattern::parse(text)?;
+        Ok(match segments.as_mut_slice() {
+            [] => Self::Base(PathBuf::new()),
+            [Segment::Literal(dir)] => Self::Base(std::mem::take(dir).into()),
+            _ => Self::Pattern(DirPattern(segments)),
+        })
+    }
+}
+
+impl DirPattern {
+    /// Parse a directory name that may contain placeholders.
+    ///
+    /// Unlike with [OutputDir::parse], the result is a pattern even if there
+    /// are no placeholders, so tracks are put directly into the directory.
+    pub fn parse(text: &str) -> anyhow::Result<Self> {
         let mut segments = vec![];
         let mut literal = String::new();
         let mut chars = text.chars().peekable();
@@ -113,17 +133,12 @@ impl OutputDir {
                 c => literal.push(c),
             }
         }
-        if segments.is_empty() {
-            return Ok(Self::Base(literal.into()));
-        }
         if !literal.is_empty() {
             segments.push(Segment::Literal(literal));
         }
-        Ok(Self::Pattern(DirPattern(segments)))
+        Ok(Self(segments))
     }
-}
 
-impl DirPattern {
     /// Fill in the placeholders, given a function to look up the value of an album's tag.
     pub(crate) fn resolve(
         &self,

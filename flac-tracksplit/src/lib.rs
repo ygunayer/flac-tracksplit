@@ -35,7 +35,7 @@ pub use cuesheet::{Cue, CueSheet};
 mod disc;
 pub use disc::{Disc, PlannedTrack};
 mod output_dir;
-pub use output_dir::{DirPattern, OutputDir};
+pub use output_dir::{DirPattern, OutputDir, Placeholder};
 
 /// Split a FLAC file into one file per track, returning the paths of the files written.
 ///

@@ -9,11 +9,35 @@ repository.workspace = true
 readme.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "flac-tracksplit-app"
+path = "src/main.rs"
+# The library part's documentation has the same name.
+doc = false
+
 [dependencies]
+anyhow.workspace = true
+chardetng = "1.0.0"
 eframe = { version = "0.38.1", default-features = false, features = [
     "accesskit",
+    "clipboard",
     "default_fonts",
     "glow",
+    "links",
+    # Titles can be in any language.
+    "system_fonts",
     "wayland",
     "x11",
 ] }
+encoding_rs = "0.8.44"
+flac-tracksplit.workspace = true
+open = "5.4.5"
+pollster = "1.0.3"
+rfd = "0.18.0"
+
+[dev-dependencies]
+egui_kittest = "0.38.1"
+# Used by the helpers that are shared with the library's tests.
+metaflac.workspace = true
+symphonia-bundle-flac.workspace = true
+symphonia-core.workspace = true

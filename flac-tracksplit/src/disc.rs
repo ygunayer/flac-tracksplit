@@ -1,6 +1,6 @@
 //! Splitting of a whole-disc FLAC stream, independent of any file system.
 
-use crate::{Cue, CueSheet, LEAD_OUT_TRACK_NUMBER, OutputDir, Track, cuesheet};
+use crate::{Cue, CueSheet, LEAD_OUT_TRACK_NUMBER, OutputDir, Placeholder, Track, cuesheet};
 use anyhow::{Context, bail};
 use metaflac::block::StreamInfo;
 use std::{
@@ -125,6 +125,11 @@ impl Disc {
             .find(|tag| tag.raw.key.eq_ignore_ascii_case(name))
             .map(|tag| tag.raw.value.to_string())
             .or_else(|| self.cue_sheet.as_ref()?.disc_tag(name).map(str::to_string))
+    }
+
+    /// Look up a detail about the album, as it would be filled in for a placeholder.
+    pub fn album_detail(&self, detail: Placeholder) -> Option<String> {
+        detail.value(|name| self.album_tag(name))
     }
 
     /// Work out the disc's tracks and their paths, without writing anything.
