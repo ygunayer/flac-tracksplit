@@ -29,7 +29,7 @@ jobs:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
           - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-latest, target: x86_64-apple-darwin, cross: true }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     defaults:
@@ -49,7 +49,6 @@ jobs:
           # Don't require the Visual C++ runtime to be installed.
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
       - name: Check that it runs
-        if: ${{ !matrix.cross }}
         run: target/$TARGET/release/flac-tracksplit --version
       - name: Package
         run: |
