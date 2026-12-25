@@ -156,11 +156,11 @@ impl Track {
 
     fn is_risky_char(c: char) -> bool {
         match c {
-            // question marks, single quotes, forward / backslashes
+            // question marks, double quotes, forward / backslashes
             // and colons, shell escapey things are not safe; Picard
             // chokes on them sadly.
             ' ' | '_' | '-' | ',' | '.' | '!' | '&' | '(' | ')' | '[' | ']' | '{' | '}' | '<'
-            | '>' => false,
+            | '>' | '\'' | '’' => false,
             _ => !c.is_alphanumeric(),
         }
     }

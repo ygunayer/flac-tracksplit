@@ -77,6 +77,24 @@ fn embedded_cue_and_unsatisfiable_pattern() {
 }
 
 #[test]
+fn apostrophes_in_names() {
+    let dir = test_dir("apostrophes");
+    let flac = dir.join("in.flac");
+    let tags = [
+        ("ARTIST", "'Til Tuesday"),
+        ("ALBUM", "Everything’s Different?"),
+        ("TITLE[1]", "Don't \"Stop\""),
+    ];
+    write_flac(&flac, &tags, Some(embedded_cue(&[(1, 0, &[0])])));
+    let disc = Disc::read(Cursor::new(fs::read(&flac).unwrap()), None).unwrap();
+    let expected = Path::new("'Til Tuesday/Everything’s Different_/01.Don't _Stop_.flac");
+    for dir in ["", "{album_artist}/{album_name}"] {
+        let plan = disc.plan(&OutputDir::parse(dir.into()).unwrap()).unwrap();
+        assert_eq!(plan[0].path, expected);
+    }
+}
+
+#[test]
 fn not_a_flac_file() {
     let error = Disc::read(Cursor::new(b"RIFF1234".to_vec()), None)
         .err()
