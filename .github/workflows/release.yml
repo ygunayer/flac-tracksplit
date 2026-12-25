@@ -88,6 +88,8 @@ jobs:
   linux:
     name: Try on Linux systems (${{ matrix.arch }})
     needs: build
+    # This doesn't depend on the builds for other systems.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
