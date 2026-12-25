@@ -187,3 +187,30 @@ fn consistent_output() {
     assert_eq!(tag_names(&first[0]), tag_names(&dir.join("in.flac")));
     assert_eq!(fs::read(&first[0]).unwrap(), fs::read(&second[0]).unwrap());
 }
+
+/// All values of repeated tags are kept, but a track's own ones replace the album's.
+#[test]
+fn repeated_tags() {
+    let dir = test_dir("repeated_tags");
+    let tags = [
+        ("ALBUM", "Album"),
+        ("GENRE", "Rock"),
+        ("GENRE", "Pop"),
+        ("ARTIST", "Various"),
+        ("ARTIST[2]", "Someone"),
+        ("ARTIST[2]", "Guest"),
+        ("Genre[2]", "Jazz"),
+    ];
+    let cue = embedded_cue(&[(1, 0, &[0]), (2, 5880, &[0])]);
+    write_flac(&dir.join("in.flac"), &tags, Some(cue));
+    let output_dir = OutputDir::Base(dir.clone());
+    let paths = split_one_file(dir.join("in.flac"), &output_dir, 0, None).unwrap();
+
+    assert_eq!(tag_values(&paths[0], "GENRE"), ["Rock", "Pop"]);
+    assert_eq!(tag_values(&paths[0], "ARTIST"), ["Various"]);
+    assert_eq!(tag_values(&paths[1], "GENRE"), ["Jazz"]);
+    assert_eq!(tag_values(&paths[1], "ARTIST"), ["Someone", "Guest"]);
+    // The tracks stay together, despite their different artists.
+    let album = dir.join("Various").join("Album");
+    assert_eq!(paths, [album.join("01.flac"), album.join("02.flac")]);
+}

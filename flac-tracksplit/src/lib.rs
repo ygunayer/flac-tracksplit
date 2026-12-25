@@ -91,7 +91,11 @@ pub struct Track {
     pub number: u32,
     pub start_ts: u64,
     pub end_ts: u64,
+    /// The track's own tags, like `TITLE[1]` but without the number, and those
+    /// of the whole album that they don't replace.
     pub tags: Vec<Tag>,
+    /// Tags of the whole album that this track has its own values for.
+    album_tags: Vec<Tag>,
     /// Cover art and other pictures, which all of a disc's tracks share.
     pub visuals: Arc<[Visual]>,
 }
@@ -124,18 +128,25 @@ impl Track {
     ) -> Self {
         let start_ts = start_ts.unwrap_or(cue.start_ts);
         let suffix = format!("[{}]", cue.index);
+        let own_name = |tag: &Tag| tag.raw.key.strip_suffix(&suffix).map(str::to_string);
+        let own_names: Vec<String> = tags.iter().filter_map(own_name).collect();
+        let mut album_tags = vec![];
         let tags = tags
             .iter()
             .filter_map(|tag| {
-                let key = &tag.raw.key;
-                let tag_name = if key.ends_with(&suffix) {
-                    Some(&key[0..(key.len() - suffix.len())])
-                } else if Self::interesting_tag(key) {
-                    Some(key.as_str())
-                } else {
-                    None
-                };
-                tag_name.map(|key| Tag::new_from_parts(key, tag.raw.value.clone(), tag.std.clone()))
+                if let Some(name) = own_name(tag) {
+                    let value = tag.raw.value.clone();
+                    return Some(Tag::new_from_parts(name, value, tag.std.clone()));
+                }
+                let name = &tag.raw.key;
+                if !Self::interesting_tag(name) {
+                    return None;
+                }
+                if own_names.iter().any(|own| own.eq_ignore_ascii_case(name)) {
+                    album_tags.push(tag.clone());
+                    return None;
+                }
+                Some(tag.clone())
             })
             .collect();
         Self {
@@ -148,16 +159,27 @@ impl Track {
             start_ts,
             end_ts,
             tags,
+            album_tags,
             visuals,
         }
     }
 
-    /// Return the tag value for a given tag name.
+    /// Return the first value for a given tag name.
     pub fn tag_value(&self, name: &str) -> Option<&RawValue> {
         self.tags
             .iter()
             .find(|tag| tag.raw.key == name)
             .map(|found| &found.raw.value)
+    }
+
+    /// Return the first value of a tag for the whole album, if possible. This
+    /// keeps an album's tracks together, even if they have different artists.
+    fn album_tag_value(&self, name: &str) -> Option<&RawValue> {
+        self.album_tags
+            .iter()
+            .find(|tag| tag.raw.key == name)
+            .map(|found| &found.raw.value)
+            .or_else(|| self.tag_value(name))
     }
 
     fn is_risky_char(c: char) -> bool {
@@ -182,16 +204,16 @@ impl Track {
     /// Return the output pathname for a track, sorted into directories by artist and album.
     pub fn pathname(&self) -> PathBuf {
         let mut buf = PathBuf::new();
-        if let Some(RawValue::String(artist)) = self.tag_value("ALBUMARTIST") {
+        if let Some(RawValue::String(artist)) = self.album_tag_value("ALBUMARTIST") {
             buf.push(Self::sanitize_pathname(artist).as_ref());
-        } else if let Some(RawValue::String(artist)) = self.tag_value("ARTIST") {
+        } else if let Some(RawValue::String(artist)) = self.album_tag_value("ARTIST") {
             buf.push(Self::sanitize_pathname(artist).as_ref());
         } else {
             buf.push("Unknown Artist");
         }
 
-        if let Some(RawValue::String(album)) = self.tag_value("ALBUM") {
-            if let Some(RawValue::String(year)) = self.tag_value("DATE") {
+        if let Some(RawValue::String(album)) = self.album_tag_value("ALBUM") {
+            if let Some(RawValue::String(year)) = self.album_tag_value("DATE") {
                 buf.push(format!("{} - {}", year, Self::sanitize_pathname(album)));
             } else {
                 buf.push(Self::sanitize_pathname(album).as_ref());
@@ -236,24 +258,15 @@ impl Track {
 
     /// Encode the tags as the contents of a
     /// [VORBIS_COMMENT](https://xiph.org/flac/format.html#metadata_block_vorbis_comment)
-    /// block, in the order in which their names first appear.
+    /// block, in order and including all values of repeated ones.
     fn vorbis_comment(&self) -> anyhow::Result<Vec<u8>> {
-        let mut comments: Vec<(&str, String)> = vec![];
-        for tag in &self.tags {
-            let (name, value) = (tag.raw.key.as_str(), tag.raw.value.to_string());
-            // The last tag with the same name wins.
-            match comments.iter_mut().find(|(other, _)| *other == name) {
-                Some(comment) => comment.1 = value,
-                None => comments.push((name, value)),
-            }
-        }
         let vendor = "flac-tracksplit";
         let mut block = vec![];
         block.extend(u32::try_from(vendor.len())?.to_le_bytes());
         block.extend(vendor.as_bytes());
-        block.extend(u32::try_from(comments.len())?.to_le_bytes());
-        for (name, value) in comments {
-            let comment = format!("{name}={value}");
+        block.extend(u32::try_from(self.tags.len())?.to_le_bytes());
+        for tag in &self.tags {
+            let comment = format!("{}={}", tag.raw.key, tag.raw.value);
             block.extend(u32::try_from(comment.len())?.to_le_bytes());
             block.extend(comment.as_bytes());
         }
@@ -317,7 +330,7 @@ impl Track {
         streaminfo.total_samples = total_samples;
         let headers = vec![
             Block::StreamInfo(streaminfo),
-            // `Block::VorbisComment` would write the tags in a random order.
+            // `Block::VorbisComment` doesn't keep the tags in order.
             Block::Unknown((VORBIS_COMMENT, self.vorbis_comment()?)),
         ];
         for block in headers.into_iter().chain(pictures.into_iter()) {

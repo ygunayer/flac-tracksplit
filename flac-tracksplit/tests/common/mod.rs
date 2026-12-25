@@ -55,7 +55,8 @@ pub fn write_flac(path: &Path, tags: &[(&str, &str)], cue_sheet: Option<CueSheet
     if !tags.is_empty() {
         let mut comment = metaflac::block::VorbisComment::new();
         for (key, value) in tags {
-            comment.set(*key, vec![*value]);
+            let values = comment.comments.entry(key.to_string()).or_default();
+            values.push(value.to_string());
         }
         blocks.push(Block::VorbisComment(comment));
     }
@@ -128,6 +129,13 @@ pub fn blocks(path: &Path) -> Vec<u8> {
         blocks.len() as u64 * u64::from(BLOCK_SIZE)
     );
     blocks
+}
+
+/// Read all values of a tag from a track.
+pub fn tag_values(path: &Path, name: &str) -> Vec<String> {
+    let tag = metaflac::Tag::read_from_path(path).unwrap();
+    let values = tag.get_vorbis(name).into_iter().flatten();
+    values.map(str::to_string).collect()
 }
 
 /// Read a tag from a track.
